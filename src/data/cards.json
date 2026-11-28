@@ -271,6 +271,35 @@
         "inscription": "",
         "image": "Gemini_Generated_Image_7pb8h7pb8h7pb8h7.jpeg",
         "rarity": 2,
-        "effects": []
+        "effects": [
+            {
+                "trigger": {
+                    "type": "continuous"
+                },
+                "actions": [
+                    {
+                        "type": "modify-mana-reserve",
+                        "amount": 1,
+                        "duration": "while-source-on-field"
+                    }
+                ]
+            },
+            {
+                "trigger": {
+                    "type": "other-enters-field",
+                    "filter": {
+                        "controller": "you",
+                        "type": "Criatura",
+                        "subtype": "Lobo"
+                    },
+                    "oncePerTurn": true
+                },
+                "actions": [
+                    {
+                        "type": "draw-card"
+                    }
+                ]
+            }
+        ]
     }
 ]

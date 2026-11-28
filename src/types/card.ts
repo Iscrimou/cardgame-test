@@ -1,6 +1,7 @@
 import { EFFECT_TRIGGERS } from '@/consts/effect-triggers'
 import { EFFECT_ACTIONS } from '@/consts/effect-actions'
-import type { EffectDuration } from '@/consts/effect-durations'
+import { EFFECT_DURATIONS } from '@/consts/effect-durations'
+import type { EffectDuration, StatModifierDuration } from '@/consts/effect-durations'
 import {
   EFFECT_TARGET_SELECTIONS,
   type EffectTargetController,
@@ -35,7 +36,11 @@ export type CardEffectTrigger =
   | { type: typeof EFFECT_TRIGGERS.entersField }
   | { type: typeof EFFECT_TRIGGERS.leavesField }
   | { type: typeof EFFECT_TRIGGERS.attacks; filter?: CardTargetFilter }
-  | { type: typeof EFFECT_TRIGGERS.otherEntersField; filter?: CardTargetFilter }
+  | {
+      type: typeof EFFECT_TRIGGERS.otherEntersField
+      filter?: CardTargetFilter
+      oncePerTurn?: boolean
+    }
   | { type: typeof EFFECT_TRIGGERS.otherLeavesField; filter?: CardTargetFilter }
   | { type: typeof EFFECT_TRIGGERS.dealsDamageToOpponent }
   | {
@@ -53,10 +58,16 @@ export type CardEffectAction =
       power?: number
       resistance?: number
       cost?: number
-      duration?: EffectDuration
+      duration?: StatModifierDuration
+    }
+  | {
+      type: typeof EFFECT_ACTIONS.modifyManaReserve
+      amount: number
+      duration: typeof EFFECT_DURATIONS.whileSourceOnField
     }
   | { type: typeof EFFECT_ACTIONS.createToken; card: Card; count?: number }
   | { type: typeof EFFECT_ACTIONS.createToken; token: string; count?: number }
+  | { type: typeof EFFECT_ACTIONS.drawCard }
   | { type: typeof EFFECT_ACTIONS.destroy; target: EffectTarget }
   | { type: typeof EFFECT_ACTIONS.damage; target: EffectTarget; amount: number }
   | {
@@ -66,16 +77,16 @@ export type CardEffectAction =
       amount: number
     }
 
-type ContinuousEffectAction = Omit<
-  Extract<CardEffectAction, { type: typeof EFFECT_ACTIONS.modify }>,
-  'duration' | 'target'
-> & {
-  target: Omit<EffectTarget, 'selection' | 'maxTargets'> & {
-    selection:
-      | typeof EFFECT_TARGET_SELECTIONS.source
-      | typeof EFFECT_TARGET_SELECTIONS.all
-  }
-}
+type ContinuousEffectAction =
+  | (Omit<
+      Extract<CardEffectAction, { type: typeof EFFECT_ACTIONS.modify }>,
+      'duration' | 'target'
+    > & {
+      target: Omit<EffectTarget, 'selection' | 'maxTargets'> & {
+        selection: typeof EFFECT_TARGET_SELECTIONS.source | typeof EFFECT_TARGET_SELECTIONS.all
+      }
+    })
+  | Extract<CardEffectAction, { type: typeof EFFECT_ACTIONS.modifyManaReserve }>
 
 export type CardEffect =
   | {

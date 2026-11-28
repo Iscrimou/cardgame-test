@@ -65,6 +65,109 @@ describe('efeitos de cartas', () => {
     ).toBe(true)
   })
 
+  it('adiciona reserva de mana enquanto Sábio Lycan Ancestral estiver em campo', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO LYCAN ANCESTRAL')
+    if (!sage) {
+      throw new Error('Carta de teste Sábio Lycan Ancestral ausente.')
+    }
+
+    const source = makeInstance(155, sage)
+    game.players[0].maxMana = 2
+    game.players[0].field.push(source)
+
+    expect(game.getMaxMana(game.players[0])).toBe(3)
+
+    game.players[0].field.splice(0, 1)
+    expect(game.getMaxMana(game.players[0])).toBe(2)
+  })
+
+  it('reabastece a mana incluindo o bônus contínuo do Sábio Lycan', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO LYCAN ANCESTRAL')
+    if (!sage) {
+      throw new Error('Carta de teste Sábio Lycan Ancestral ausente.')
+    }
+
+    game.players[0].maxMana = 2
+    game.players[0].hasTakenTurn = true
+    game.players[0].mana = 0
+    game.players[0].field.push(makeInstance(156, sage))
+
+    game.endTurn()
+    game.endTurn()
+
+    expect(game.players[0].mana).toBe(4)
+    expect(game.getMaxMana(game.players[0])).toBe(4)
+  })
+
+  it('compra no máximo uma carta por turno quando Lobos aliados entram', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO LYCAN ANCESTRAL')
+    if (!sage) {
+      throw new Error('Carta de teste Sábio Lycan Ancestral ausente.')
+    }
+
+    const firstDraw = makeInstance(157, makeCard({ name: 'Compra 1' }))
+    const secondDraw = makeInstance(158, makeCard({ name: 'Compra 2' }))
+    const thirdDraw = makeInstance(165, makeCard({ name: 'Compra 3' }))
+    const firstWolf = makeInstance(159, makeCard({ name: 'Lobo 1' }))
+    const secondWolf = makeInstance(160, makeCard({ name: 'Lobo 2' }))
+    game.players[0].field.push(makeInstance(161, sage))
+    game.players[0].hand.push(firstWolf, secondWolf)
+    game.players[0].deck = [firstDraw, secondDraw, thirdDraw]
+
+    expect(game.playCard(firstWolf)).toBe(true)
+    expect(game.playCard(secondWolf)).toBe(true)
+
+    expect(game.players[0].hand.map(({ id }) => id)).toEqual([firstDraw.id])
+    expect(game.players[0].deck.map(({ id }) => id)).toEqual([secondDraw.id, thirdDraw.id])
+
+    game.endTurn()
+    game.endTurn()
+    const nextTurnWolf = makeInstance(166, makeCard({ name: 'Lobo no próximo turno' }))
+    game.players[0].hand.push(nextTurnWolf)
+    expect(game.playCard(nextTurnWolf)).toBe(true)
+
+    expect(game.players[0].hand.map(({ id }) => id)).toEqual([
+      firstDraw.id,
+      secondDraw.id,
+      thirdDraw.id,
+    ])
+    expect(game.players[0].deck).toHaveLength(0)
+  })
+
+  it('compra uma carta quando uma ficha Lobo aliada entra em campo', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO LYCAN ANCESTRAL')
+    if (!sage) {
+      throw new Error('Carta de teste Sábio Lycan Ancestral ausente.')
+    }
+
+    const wolfToken = makeCard({
+      name: 'Ficha de Lobo',
+      type: 'Criatura Token',
+      subtype: 'Lobo',
+    })
+    const creatorEffect: CardEffect = {
+      trigger: { type: EFFECT_TRIGGERS.entersField },
+      actions: [{ type: EFFECT_ACTIONS.createToken, card: wolfToken }],
+    }
+    const creator = makeInstance(
+      162,
+      makeCard({ name: 'Criador', subtype: 'Artífice', effects: [creatorEffect] }),
+    )
+    const drawnCard = makeInstance(163, makeCard({ name: 'Carta comprada' }))
+    game.players[0].field.push(makeInstance(164, sage))
+    game.players[0].hand.push(creator)
+    game.players[0].deck = [drawnCard]
+
+    expect(game.playCard(creator)).toBe(true)
+
+    expect(game.players[0].field.some(({ card }) => card.name === wolfToken.name)).toBe(true)
+    expect(game.players[0].hand.map(({ id }) => id)).toContain(drawnCard.id)
+  })
+
   it('causa dano ao jogador escolhido quando o Lobo Sangrento entra em campo', () => {
     const game = createGame()
     const bloodyWolf = cards.find(({ name }) => name === 'LOBO SANGRENTO CAMINHANTE')

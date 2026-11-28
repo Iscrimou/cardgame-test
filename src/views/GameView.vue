@@ -43,6 +43,7 @@ const {
   resolveCombat,
   skipCombat,
   getEffectiveStats,
+  getMaxMana,
   chooseEffectTarget,
   chooseEffectPlayerTarget,
   toggleEffectTarget,
@@ -230,7 +231,7 @@ startGame()
           <h2 class="text-lg font-bold">{{ opponent.name }}</h2>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
             <span>Vida: {{ opponent.life }}</span>
-            <span>Mana: {{ opponent.mana }}/{{ opponent.maxMana }}</span>
+            <span>Mana: {{ opponent.mana }}/{{ getMaxMana(opponent) }}</span>
             <span>Mão: {{ opponent.hand.length }}</span>
             <span>Baralho: {{ opponent.deck.length }}</span>
             <button type="button"
@@ -283,7 +284,7 @@ startGame()
             </h2>
             <p class="text-sm text-slate-300">
               Vida: {{ currentPlayer.life }} · Mana: {{ currentPlayer.mana }}/{{
-                currentPlayer.maxMana
+                getMaxMana(currentPlayer)
               }}
             </p>
           </div>

@@ -2,13 +2,13 @@ import type { Card, CardEffect } from '@/types/card'
 import type { EffectPhase } from '@/consts/phases'
 import type { CardLocation } from '@/consts/zones'
 import type { PendingEffectTargetSelection } from '@/consts/effect-targets'
-import type { EffectDuration } from '@/consts/effect-durations'
+import type { StatModifierDuration } from '@/consts/effect-durations'
 
 export type CardStatModifier = {
   power: number
   resistance: number
   cost: number
-  duration: EffectDuration
+  duration: StatModifierDuration
   expiresAtTurn?: number
   expiresForPlayer?: number
 }

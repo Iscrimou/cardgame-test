@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { EFFECT_ACTIONS } from '@/consts/effect-actions'
+import { EFFECT_DURATIONS } from '@/consts/effect-durations'
 import { EFFECT_TRIGGERS } from '@/consts/effect-triggers'
 import { EFFECT_TARGET_CONTROLLERS, EFFECT_TARGET_SELECTIONS } from '@/consts/effect-targets'
-import { EFFECT_DURATIONS } from '@/consts/effect-durations'
 import { PHASES, phaseOrder } from '@/consts/phases'
 import { ZONES, type ZoneId } from '@/consts/zones'
 import cards from '@/data/cards'
@@ -49,6 +49,7 @@ export const useGameStore = defineStore('game', () => {
   const pendingEffectTarget = ref<PendingTarget | null>(null)
   const effectQueue: EffectResolution[] = []
   const instancesThatDamagedPlayersThisTurn = new Set<number>()
+  const oncePerTurnEffectTurns = new Map<number, Map<number, number>>()
   let resolvingEffects = false
   let checkingStateBasedActions = false
   let pendingTurnStart = false
@@ -93,6 +94,7 @@ export const useGameStore = defineStore('game', () => {
     pendingEffectTarget.value = null
     effectQueue.length = 0
     instancesThatDamagedPlayersThisTurn.clear()
+    oncePerTurnEffectTurns.clear()
     pendingTurnStart = false
     currentPhase.value = PHASES.mainOne
   }
@@ -186,6 +188,34 @@ export const useGameStore = defineStore('game', () => {
       (filter.power === undefined || matchesNumber(stats.power, filter.power)) &&
       (filter.resistance === undefined || matchesNumber(stats.resistance, filter.resistance))
     )
+  }
+
+  function getMaxMana(player: PlayerState): number {
+    const ongoingManaBonus = player.field.reduce((total, instance) => {
+      for (const effect of instance.card.effects ?? []) {
+        if (effect.trigger.type !== EFFECT_TRIGGERS.continuous) {
+          continue
+        }
+
+        for (const action of effect.actions) {
+          if (
+            action.type === EFFECT_ACTIONS.modifyManaReserve &&
+            action.duration === EFFECT_DURATIONS.whileSourceOnField
+          ) {
+            if (!Number.isInteger(action.amount)) {
+              throw new Error(
+                `Modificador inválido de reserva de mana na carta ${instance.card.name}.`,
+              )
+            }
+            total += action.amount
+          }
+        }
+      }
+
+      return total
+    }, 0)
+
+    return Math.max(0, player.maxMana + ongoingManaBonus)
   }
 
   function getEffectiveStats(instance: CardInstance): EffectiveStats {
@@ -380,8 +410,21 @@ export const useGameStore = defineStore('game', () => {
     }
 
     for (const source of getOwnedCards('field')) {
-      for (const effect of source.instance.card.effects ?? []) {
+      for (const [effectIndex, effect] of (source.instance.card.effects ?? []).entries()) {
         if (triggerMatches(effect, event, source)) {
+          if (
+            effect.trigger.type === EFFECT_TRIGGERS.otherEntersField &&
+            effect.trigger.oncePerTurn
+          ) {
+            const usedEffectTurns =
+              oncePerTurnEffectTurns.get(source.instance.id) ?? new Map<number, number>()
+            if (usedEffectTurns.get(effectIndex) === turnNumber.value) {
+              continue
+            }
+            usedEffectTurns.set(effectIndex, turnNumber.value)
+            oncePerTurnEffectTurns.set(source.instance.id, usedEffectTurns)
+          }
+
           effectQueue.push({
             effect,
             source: source.instance,
@@ -404,6 +447,7 @@ export const useGameStore = defineStore('game', () => {
     queueEffectEvent({ type: 'field', transition: 'leaves', instance, ownerIndex })
     owner.field.splice(cardIndex, 1)
     owner.graveyard.push(instance)
+    oncePerTurnEffectTurns.delete(instance.id)
   }
 
   function applyEffectAction(
@@ -412,6 +456,24 @@ export const useGameStore = defineStore('game', () => {
     resolution: EffectResolution,
     targetPlayerIndex?: number,
   ) {
+    if (action.type === EFFECT_ACTIONS.drawCard) {
+      const owner = players.value[resolution.sourceOwnerIndex]
+      if (!owner) {
+        throw new Error(
+          `Dono inválido para compra de carta do efeito de ${resolution.source.card.name}.`,
+        )
+      }
+
+      drawCards(owner, 1)
+      return
+    }
+
+    if (action.type === EFFECT_ACTIONS.modifyManaReserve) {
+      throw new Error(
+        `Ação ${EFFECT_ACTIONS.modifyManaReserve} só pode ser usada em um efeito contínuo.`,
+      )
+    }
+
     if (action.type === EFFECT_ACTIONS.createToken) {
       const count = action.count ?? 1
       if (!Number.isInteger(count) || count < 1 || count > maxTokensPerEffect) {
@@ -570,10 +632,19 @@ export const useGameStore = defineStore('game', () => {
           )
         }
 
-        if (action.type === EFFECT_ACTIONS.createToken) {
+        if (
+          action.type === EFFECT_ACTIONS.createToken ||
+          action.type === EFFECT_ACTIONS.drawCard
+        ) {
           applyEffectAction(action, [], resolution)
           resolution.actionIndex += 1
           continue
+        }
+
+        if (action.type === EFFECT_ACTIONS.modifyManaReserve) {
+          throw new Error(
+            `Ação ${EFFECT_ACTIONS.modifyManaReserve} só pode ser usada em um efeito contínuo.`,
+          )
         }
 
         const targets = getActionTargets(
@@ -665,11 +736,11 @@ export const useGameStore = defineStore('game', () => {
     const nextPlayer = currentPlayer.value
     if (nextPlayer.hasTakenTurn) {
       nextPlayer.maxMana += 1
-      nextPlayer.mana = nextPlayer.maxMana
+      nextPlayer.mana = getMaxMana(nextPlayer)
     } else {
       nextPlayer.hasTakenTurn = true
     }
-    message.value = `${nextPlayer.name} começou o turno com ${nextPlayer.maxMana} de mana.`
+    message.value = `${nextPlayer.name} começou o turno com ${getMaxMana(nextPlayer)} de mana.`
     drawCards(nextPlayer, 1)
     currentPhase.value = PHASES.mainOne
     queueEffectEvent({ type: 'phase', phase: PHASES.mainOne, ownerIndex: currentPlayerIndex.value })
@@ -688,6 +759,8 @@ export const useGameStore = defineStore('game', () => {
       !resolution ||
       !action ||
       action.type === EFFECT_ACTIONS.createToken ||
+      action.type === EFFECT_ACTIONS.drawCard ||
+      action.type === EFFECT_ACTIONS.modifyManaReserve ||
       !target
     ) {
       return false
@@ -891,7 +964,7 @@ export const useGameStore = defineStore('game', () => {
     }
 
     isDiscarding.value = false
-    
+
     for (const { instance } of getOwnedCards()) {
       instance.modifiers = (instance.modifiers ?? []).filter(
         (modifier) =>
@@ -1313,6 +1386,7 @@ export const useGameStore = defineStore('game', () => {
     phaseIndex,
     canPlayCards,
     getEffectiveStats,
+    getMaxMana,
     chooseEffectTarget,
     toggleEffectTarget,
     confirmEffectTargets,
