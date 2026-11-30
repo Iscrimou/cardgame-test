@@ -9,7 +9,7 @@
         "keywords": ["Antecipar"],
         "effect": "Aengus entra no campo de batalha com +X/+X, onde X é o número de criaturas celtas que você controla.",
         "inscription": "[...] ATHVBODVAE AVG SERVILIA TERENTIA SLM",
-        "image": "Gemini_Generated_Image_bfktm3bfktm3bfkt.jpg",
+        "image": "aengus-descendente-de-cathubodua.jpg",
         "rarity": 3
     },
     {
@@ -22,7 +22,7 @@
         "keywords": ["Pacto de sangue"],
         "effect": "Quando essa criatura entra no campo de batalha, ele causa 2 pontos de dano a qualquer alvo.",
         "inscription": "Não pense que viverá muito após ouvir o uivo.",
-        "image": "Gemini_Generated_Image_j8thtdj8thtdj8th.jpg",
+        "image": "lobo-sangrento-caminhante.jpg",
         "rarity": 2,
         "effects": [
             {
@@ -55,7 +55,7 @@
         "keywords": ["Perfurar"],
         "effect": "Sempre que Krohzus causar dano ao oponente, crie uma ficha de lobo 2/2 com Ameaçar.",
         "inscription": "Sob minha liderança, a lua anuncia a caçada, e o uivo decreta a guerra.",
-        "image": "Gemini_Generated_Image_z97rclz97rclz97r.jpg",
+        "image": "khrozus-general-da-matilha.jpg",
         "rarity": 3,
         "effects": [
             {
@@ -81,7 +81,7 @@
         "keywords": ["Ardor, Perfurar"],
         "effect": "No começo do fim de seu turno, se Asura causou dano a um jogador neste turno, você pode destruir até uma criatura alvo que não seja lendária.",
         "inscription": "A vingança desumana caminhante.",
-        "image": "Gemini_Generated_Image_y9hpf2y9hpf2y9hp.jpg",
+        "image": "asura-o-destronador.jpg",
         "rarity": 3,
         "effects": [
             {
@@ -116,7 +116,7 @@
         "keywords": [],
         "effect": "Até o fim de cada turno, se você invocou um lobo de custo 4 ou mais, dê +2/+0 a essa criatura.",
         "inscription": "",
-        "image": "Gemini_Generated_Image_x70csnx70csnx70c.jpg",
+        "image": "presa-de-prata.jpg",
         "rarity": 1,
         "effects": [
             {
@@ -153,7 +153,7 @@
         "keywords": [],
         "effect": "",
         "inscription": "As vezes o atalho não é o melhor caminho.",
-        "image": "Gemini_Generated_Image_ke8vrpke8vrpke8v.jpg",
+        "image": "lobo-da-floresta.jpg",
         "rarity": 0
     },
     {
@@ -166,7 +166,7 @@
         "keywords": ["Flash"],
         "effect": "Quando essa criatura entra no campo de batalha, você pode colocar um contador -1/-1 em até duas criaturas alvo.",
         "inscription": "As vítimas não viram nem ouviram, também, nem poderiam.",
-        "image": "Gemini_Generated_Image_ohuqlaohuqlaohuq.jpg",
+        "image": "sombra-da-lua.jpg",
         "rarity": 1,
         "effects": [
             {
@@ -200,7 +200,7 @@
         "keywords": [],
         "effect": "Quando Farbyn e Snow ataca, se outra criatura tipo Lobo está atacando, dê +1/+2 e Ameaçar a Farbyn e Snow até o final do turno.",
         "inscription": "",
-        "image": "Gemini_Generated_Image_khgmeukhgmeukhgm.jpg",
+        "image": "farbyn-e-snow-inseparaveis.jpg",
         "rarity": 2,
         "effects": [
             {
@@ -229,12 +229,12 @@
     },
     {
         "name": "BRILHO DA LUA DE SANGUE",
-        "type": "Encantamento",
+        "type": "Mágica Contínua",
         "cost": 3,
         "keywords": [],
         "effect": "Criaturas de tipo Lobo que você controla recebem +1/+1 e têm Antecipar.",
         "inscription": "",
-        "image": "Gemini_Generated_Image_1mtb1q1mtb1q1mtb.jpg",
+        "image": "brilho-da-lua-de-sangue.jpg",
         "rarity": 2,
         "effects": [
             {
@@ -260,16 +260,16 @@
         ]
     },
     {
-        "name": "SÁBIO LYCAN ANCESTRAL",
+        "name": "SÁBIO ANCESTRAL LYCANTROPO",
         "type": "Criatura",
         "subtype": "Lobo Druida",
         "cost": 2,
         "attack": 1,
         "defense": 3,
         "keywords": ["Guarda"],
-        "effect": "Adicione 1 a sua reserva de mana. Sempre que outra criatura tipo Lobo entrar no campo de batalha sob seu controle, compre uma carta. Essa habilidade só desencadeia uma vez por turno.",
+        "effect": "Adicione 1 a sua reserva de mana. Uma vez por turno se outra criatura tipo Lobo entrar no campo de batalha sob seu controle, compre uma carta.",
         "inscription": "",
-        "image": "Gemini_Generated_Image_7pb8h7pb8h7pb8h7.jpeg",
+        "image": "sabio-ancestral-lycantropo.jpeg",
         "rarity": 2,
         "effects": [
             {
@@ -295,6 +295,52 @@
                     "oncePerTurn": true
                 },
                 "actions": [
+                    {
+                        "type": "draw-card"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "name": "BATALHA TERRITORIAL",
+        "type": "Mágica Rápida",
+        "cost": 1,
+        "keywords": [],
+        "effect": "Uma criatura alvo que você controla, batalha contra uma criatura alvo que seu oponente controla. (Cada criatura causa dano igual ao seu poder à outra criatura.)",
+        "inscription": "",
+        "image": "batalha-territorial.jpeg",
+        "rarity": 0,
+        "effects": []
+    },
+    {
+        "name": "PILHAGEM TENTADORA",
+        "type": "Mágica",
+        "cost": 2,
+        "keywords": [],
+        "effect": "Descarte uma carta, compre duas cartas.",
+        "inscription": "",
+        "image": "pilhagem-tentadora.jpeg",
+        "rarity": 0,
+        "effects": [
+            {
+                "trigger": {
+                    "type": "enters-field"
+                },
+                "actions": [
+                    {
+                        "type": "discard-card",
+                        "target": {
+                            "selection": "one",
+                            "filter": {
+                                "controller": "you",
+                                "zone": "hand"
+                            }
+                        }
+                    },
+                    {
+                        "type": "draw-card"
+                    },
                     {
                         "type": "draw-card"
                     }

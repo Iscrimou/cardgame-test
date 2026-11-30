@@ -68,6 +68,10 @@ export type CardEffectAction =
   | { type: typeof EFFECT_ACTIONS.createToken; card: Card; count?: number }
   | { type: typeof EFFECT_ACTIONS.createToken; token: string; count?: number }
   | { type: typeof EFFECT_ACTIONS.drawCard }
+  | {
+      type: typeof EFFECT_ACTIONS.discardCard
+      target: EffectTarget & { selection: typeof EFFECT_TARGET_SELECTIONS.one }
+    }
   | { type: typeof EFFECT_ACTIONS.destroy; target: EffectTarget }
   | { type: typeof EFFECT_ACTIONS.damage; target: EffectTarget; amount: number }
   | {

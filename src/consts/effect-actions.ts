@@ -3,6 +3,7 @@ export const EFFECT_ACTIONS = {
   modifyManaReserve: 'modify-mana-reserve',
   createToken: 'create-token',
   drawCard: 'draw-card',
+  discardCard: 'discard-card',
   destroy: 'destroy',
   damage: 'damage',
   addCounters: 'add-counters',
