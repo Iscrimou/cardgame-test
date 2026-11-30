@@ -112,6 +112,13 @@ export const useGameStore = defineStore('game', () => {
     ])
   }
 
+  function getBattleCandidates(ownerIndex: number): OwnedCard[] {
+    return getOwnedCards(ZONES.field).filter(
+      ({ instance, ownerIndex: candidateOwnerIndex }) =>
+        candidateOwnerIndex === ownerIndex && isCreature(instance),
+    )
+  }
+
   function getBaseStats(instance: CardInstance): EffectiveStats {
     const modifiers = instance.modifiers ?? []
     const powerCounterModifier =
@@ -650,6 +657,19 @@ export const useGameStore = defineStore('game', () => {
     checkStateBasedActions()
   }
 
+  function applyBattle(
+    first: CardInstance,
+    second: CardInstance,
+    resolution: EffectResolution,
+  ) {
+    const firstPower = getEffectiveStats(first).power
+    const secondPower = getEffectiveStats(second).power
+    first.damage = (first.damage ?? 0) + secondPower
+    second.damage = (second.damage ?? 0) + firstPower
+    message.value = `${first.card.name} e ${second.card.name} batalharam por ${resolution.source.card.name}.`
+    checkStateBasedActions()
+  }
+
   function resolveEffectQueue() {
     if (resolvingEffects || pendingEffectTarget.value) {
       return
@@ -675,6 +695,27 @@ export const useGameStore = defineStore('game', () => {
           throw new Error(
             `Resolução de efeitos excedeu ${maxEffectActionsPerResolution} ações; verifique ciclos nos efeitos de cartas.`,
           )
+        }
+
+        if (action.type === EFFECT_ACTIONS.battle) {
+          const ownCandidates = getBattleCandidates(resolution.sourceOwnerIndex)
+          const opposingCandidates = getBattleCandidates(1 - resolution.sourceOwnerIndex)
+          if (!ownCandidates.length || !opposingCandidates.length) {
+            resolution.actionIndex += 1
+            continue
+          }
+
+          pendingEffectTarget.value = {
+            sourceName: resolution.source.card.name,
+            prompt: 'Escolha uma criatura que você controla',
+            candidates: ownCandidates,
+            playerCandidates: [],
+            selection: EFFECT_TARGET_SELECTIONS.one,
+            maxTargets: 1,
+            selectedInstanceIds: [],
+          }
+          message.value = `${resolution.source.card.name}: escolha uma criatura que você controla para a batalha.`
+          break
         }
 
         if (
@@ -840,6 +881,47 @@ export const useGameStore = defineStore('game', () => {
       return false
     }
 
+    if (action.type === EFFECT_ACTIONS.battle) {
+      if (!resolution.battleFirstTarget) {
+        if (target.ownerIndex !== resolution.sourceOwnerIndex) {
+          return false
+        }
+
+        resolution.battleFirstTarget = target.instance
+        const opposingCandidates = getBattleCandidates(1 - resolution.sourceOwnerIndex)
+        if (!opposingCandidates.length) {
+          delete resolution.battleFirstTarget
+          resolution.actionIndex += 1
+          pendingEffectTarget.value = null
+          resolveEffectQueue()
+          return true
+        }
+
+        pendingEffectTarget.value = {
+          sourceName: resolution.source.card.name,
+          prompt: 'Escolha uma criatura do oponente',
+          candidates: opposingCandidates,
+          playerCandidates: [],
+          selection: EFFECT_TARGET_SELECTIONS.one,
+          maxTargets: 1,
+          selectedInstanceIds: [],
+        }
+        message.value = `${resolution.source.card.name}: escolha uma criatura do oponente para a batalha.`
+        return true
+      }
+
+      if (target.ownerIndex === resolution.sourceOwnerIndex) {
+        return false
+      }
+
+      applyBattle(resolution.battleFirstTarget, target.instance, resolution)
+      delete resolution.battleFirstTarget
+      resolution.actionIndex += 1
+      pendingEffectTarget.value = null
+      resolveEffectQueue()
+      return true
+    }
+
     applyEffectAction(action, [target], resolution)
     resolution.actionIndex += 1
     pendingEffectTarget.value = null
@@ -967,10 +1049,17 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function canPlay(card: CardInstance) {
+    const requiresBattleTargets = (card.card.effects ?? []).some((effect) =>
+      effect.actions.some(({ type }) => type === EFFECT_ACTIONS.battle),
+    )
+
     return (
       !pendingEffectTarget.value &&
       canPlayCards.value &&
-      currentPlayer.value.mana >= getEffectiveStats(card).cost
+      currentPlayer.value.mana >= getEffectiveStats(card).cost &&
+      (!requiresBattleTargets ||
+        (getBattleCandidates(currentPlayerIndex.value).length > 0 &&
+          getBattleCandidates(1 - currentPlayerIndex.value).length > 0))
     )
   }
 

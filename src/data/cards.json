@@ -311,7 +311,18 @@
         "inscription": "",
         "image": "batalha-territorial.jpeg",
         "rarity": 0,
-        "effects": []
+        "effects": [
+            {
+                "trigger": {
+                    "type": "enters-field"
+                },
+                "actions": [
+                    {
+                        "type": "battle"
+                    }
+                ]
+            }
+        ]
     },
     {
         "name": "PILHAGEM TENTADORA",

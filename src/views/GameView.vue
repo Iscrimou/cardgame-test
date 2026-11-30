@@ -454,7 +454,7 @@ startGame()
       aria-modal="true" aria-labelledby="effect-target-title">
       <section class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
         <h2 id="effect-target-title" class="text-xl font-bold">
-          {{ pendingEffectTarget.selection === EFFECT_TARGET_SELECTIONS.upTo ? 'Escolha os alvos' : 'Escolha um alvo' }}
+          {{ pendingEffectTarget.prompt ?? (pendingEffectTarget.selection === EFFECT_TARGET_SELECTIONS.upTo ? 'Escolha os alvos' : 'Escolha um alvo') }}
         </h2>
         <p class="mt-1 text-sm text-slate-400">Efeito de {{ pendingEffectTarget.sourceName }}</p>
         <p v-if="pendingEffectTarget.selection === EFFECT_TARGET_SELECTIONS.upTo" class="mt-1 text-sm text-slate-400">

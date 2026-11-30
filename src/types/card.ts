@@ -72,6 +72,7 @@ export type CardEffectAction =
       type: typeof EFFECT_ACTIONS.discardCard
       target: EffectTarget & { selection: typeof EFFECT_TARGET_SELECTIONS.one }
     }
+  | { type: typeof EFFECT_ACTIONS.battle }
   | { type: typeof EFFECT_ACTIONS.destroy; target: EffectTarget }
   | { type: typeof EFFECT_ACTIONS.damage; target: EffectTarget; amount: number }
   | {

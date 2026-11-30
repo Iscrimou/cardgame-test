@@ -4,6 +4,7 @@ export const EFFECT_ACTIONS = {
   createToken: 'create-token',
   drawCard: 'draw-card',
   discardCard: 'discard-card',
+  battle: 'battle',
   destroy: 'destroy',
   damage: 'damage',
   addCounters: 'add-counters',

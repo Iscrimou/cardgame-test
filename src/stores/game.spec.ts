@@ -293,6 +293,76 @@ describe('efeitos de cartas', () => {
     expect(game.pendingEffectTarget).toBeNull()
   })
 
+  it('só permite ativar Batalha Territorial quando ambos os jogadores têm criaturas', () => {
+    const scenarios = [
+      { name: 'sem criatura aliada', ownCreature: false, opposingCreature: true },
+      { name: 'sem criatura oponente', ownCreature: true, opposingCreature: false },
+      { name: 'sem criaturas', ownCreature: false, opposingCreature: false },
+    ]
+
+    for (const [index, scenario] of scenarios.entries()) {
+      const game = createGame()
+      const battleSpell = cards.find(({ name }) => name === 'BATALHA TERRITORIAL')
+      if (!battleSpell) {
+        throw new Error('Carta de teste Batalha Territorial ausente.')
+      }
+
+      const spell = makeInstance(190 + index, battleSpell)
+      game.players[0].hand.push(spell)
+      if (scenario.ownCreature) {
+        game.players[0].field.push(makeInstance(193 + index, makeCard({ name: 'Aliada' })))
+      }
+      if (scenario.opposingCreature) {
+        game.players[1].field.push(makeInstance(196 + index, makeCard({ name: 'Oponente' })))
+      }
+
+      expect(game.canPlay(spell), scenario.name).toBe(false)
+      expect(game.playCard(spell), scenario.name).toBe(false)
+      expect(game.players[0].hand.map(({ id }) => id), scenario.name).toContain(spell.id)
+      expect(game.players[0].mana, scenario.name).toBe(20)
+    }
+  })
+
+  it('faz Batalha Territorial selecionar uma criatura de cada lado e aplica dano simultaneamente', () => {
+    const game = createGame()
+    const battleSpell = cards.find(({ name }) => name === 'BATALHA TERRITORIAL')
+    if (!battleSpell) {
+      throw new Error('Carta de teste Batalha Territorial ausente.')
+    }
+
+    const spell = makeInstance(200, battleSpell)
+    const ownCreature = makeInstance(
+      201,
+      makeCard({ name: 'Criatura aliada', attack: 3, defense: 2 }),
+    )
+    const opposingCreature = makeInstance(
+      202,
+      makeCard({ name: 'Criatura oponente', attack: 2, defense: 3 }),
+    )
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(ownCreature)
+    game.players[1].field.push(opposingCreature)
+
+    expect(game.canPlay(spell)).toBe(true)
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.pendingEffectTarget?.prompt).toBe('Escolha uma criatura que você controla')
+    expect(game.pendingEffectTarget?.candidates.map(({ instance }) => instance.id)).toEqual([
+      ownCreature.id,
+    ])
+
+    expect(game.chooseEffectTarget(ownCreature.id)).toBe(true)
+    expect(game.pendingEffectTarget?.prompt).toBe('Escolha uma criatura do oponente')
+    expect(game.pendingEffectTarget?.candidates.map(({ instance }) => instance.id)).toEqual([
+      opposingCreature.id,
+    ])
+    expect(game.chooseEffectTarget(opposingCreature.id)).toBe(true)
+
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(ownCreature.id)
+    expect(game.players[1].graveyard.map(({ id }) => id)).toContain(opposingCreature.id)
+    expect(game.pendingEffectTarget).toBeNull()
+  })
+
   it('mantém a Mágica Rápida em campo até a escolha do alvo ser resolvida', () => {
     const game = createGame()
     const spellEffect: CardEffect = {

@@ -44,6 +44,7 @@ export type EffectResolution = {
   sourceOwnerIndex: number
   event: FieldEvent
   actionIndex: number
+  battleFirstTarget?: CardInstance
 }
 
 export type OwnedCard = {
@@ -54,6 +55,7 @@ export type OwnedCard = {
 
 export type PendingTarget = {
   sourceName: string
+  prompt?: string
   candidates: OwnedCard[]
   playerCandidates: number[]
   selection: PendingEffectTargetSelection
