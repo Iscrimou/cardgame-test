@@ -43,6 +43,7 @@ const {
   resolveCombat,
   skipCombat,
   getEffectiveStats,
+  getMaxMana,
   chooseEffectTarget,
   chooseEffectPlayerTarget,
   toggleEffectTarget,
@@ -230,7 +231,7 @@ startGame()
           <h2 class="text-lg font-bold">{{ opponent.name }}</h2>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
             <span>Vida: {{ opponent.life }}</span>
-            <span>Mana: {{ opponent.mana }}/{{ opponent.maxMana }}</span>
+            <span>Mana: {{ opponent.mana }}/{{ getMaxMana(opponent) }}</span>
             <span>Mão: {{ opponent.hand.length }}</span>
             <span>Baralho: {{ opponent.deck.length }}</span>
             <button type="button"
@@ -283,7 +284,7 @@ startGame()
             </h2>
             <p class="text-sm text-slate-300">
               Vida: {{ currentPlayer.life }} · Mana: {{ currentPlayer.mana }}/{{
-                currentPlayer.maxMana
+                getMaxMana(currentPlayer)
               }}
             </p>
           </div>
@@ -453,7 +454,7 @@ startGame()
       aria-modal="true" aria-labelledby="effect-target-title">
       <section class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
         <h2 id="effect-target-title" class="text-xl font-bold">
-          {{ pendingEffectTarget.selection === EFFECT_TARGET_SELECTIONS.upTo ? 'Escolha os alvos' : 'Escolha um alvo' }}
+          {{ pendingEffectTarget.prompt ?? (pendingEffectTarget.selection === EFFECT_TARGET_SELECTIONS.upTo ? 'Escolha os alvos' : 'Escolha um alvo') }}
         </h2>
         <p class="mt-1 text-sm text-slate-400">Efeito de {{ pendingEffectTarget.sourceName }}</p>
         <p v-if="pendingEffectTarget.selection === EFFECT_TARGET_SELECTIONS.upTo" class="mt-1 text-sm text-slate-400">

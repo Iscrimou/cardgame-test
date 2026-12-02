@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { EFFECT_ACTIONS } from '@/consts/effect-actions'
+import { EFFECT_DURATIONS } from '@/consts/effect-durations'
 import { EFFECT_TRIGGERS } from '@/consts/effect-triggers'
 import { EFFECT_TARGET_CONTROLLERS, EFFECT_TARGET_SELECTIONS } from '@/consts/effect-targets'
-import { EFFECT_DURATIONS } from '@/consts/effect-durations'
 import { PHASES, phaseOrder } from '@/consts/phases'
 import { ZONES, type ZoneId } from '@/consts/zones'
 import cards from '@/data/cards'
@@ -48,7 +48,9 @@ export const useGameStore = defineStore('game', () => {
   const damageAssignments = ref<Record<number, Record<number, number>>>({})
   const pendingEffectTarget = ref<PendingTarget | null>(null)
   const effectQueue: EffectResolution[] = []
+  const oneShotMagicIds = new Set<number>()
   const instancesThatDamagedPlayersThisTurn = new Set<number>()
+  const oncePerTurnEffectTurns = new Map<number, Map<number, number>>()
   let resolvingEffects = false
   let checkingStateBasedActions = false
   let pendingTurnStart = false
@@ -92,7 +94,9 @@ export const useGameStore = defineStore('game', () => {
     damageAssignments.value = {}
     pendingEffectTarget.value = null
     effectQueue.length = 0
+    oneShotMagicIds.clear()
     instancesThatDamagedPlayersThisTurn.clear()
+    oncePerTurnEffectTurns.clear()
     pendingTurnStart = false
     currentPhase.value = PHASES.mainOne
   }
@@ -106,6 +110,13 @@ export const useGameStore = defineStore('game', () => {
         ? []
         : player.hand.map((instance) => ({ instance, ownerIndex, zone: ZONES.hand }))),
     ])
+  }
+
+  function getBattleCandidates(ownerIndex: number): OwnedCard[] {
+    return getOwnedCards(ZONES.field).filter(
+      ({ instance, ownerIndex: candidateOwnerIndex }) =>
+        candidateOwnerIndex === ownerIndex && isCreature(instance),
+    )
   }
 
   function getBaseStats(instance: CardInstance): EffectiveStats {
@@ -186,6 +197,34 @@ export const useGameStore = defineStore('game', () => {
       (filter.power === undefined || matchesNumber(stats.power, filter.power)) &&
       (filter.resistance === undefined || matchesNumber(stats.resistance, filter.resistance))
     )
+  }
+
+  function getMaxMana(player: PlayerState): number {
+    const ongoingManaBonus = player.field.reduce((total, instance) => {
+      for (const effect of instance.card.effects ?? []) {
+        if (effect.trigger.type !== EFFECT_TRIGGERS.continuous) {
+          continue
+        }
+
+        for (const action of effect.actions) {
+          if (
+            action.type === EFFECT_ACTIONS.modifyManaReserve &&
+            action.duration === EFFECT_DURATIONS.whileSourceOnField
+          ) {
+            if (!Number.isInteger(action.amount)) {
+              throw new Error(
+                `Modificador inválido de reserva de mana na carta ${instance.card.name}.`,
+              )
+            }
+            total += action.amount
+          }
+        }
+      }
+
+      return total
+    }, 0)
+
+    return Math.max(0, player.maxMana + ongoingManaBonus)
   }
 
   function getEffectiveStats(instance: CardInstance): EffectiveStats {
@@ -380,8 +419,21 @@ export const useGameStore = defineStore('game', () => {
     }
 
     for (const source of getOwnedCards('field')) {
-      for (const effect of source.instance.card.effects ?? []) {
+      for (const [effectIndex, effect] of (source.instance.card.effects ?? []).entries()) {
         if (triggerMatches(effect, event, source)) {
+          if (
+            effect.trigger.type === EFFECT_TRIGGERS.otherEntersField &&
+            effect.trigger.oncePerTurn
+          ) {
+            const usedEffectTurns =
+              oncePerTurnEffectTurns.get(source.instance.id) ?? new Map<number, number>()
+            if (usedEffectTurns.get(effectIndex) === turnNumber.value) {
+              continue
+            }
+            usedEffectTurns.set(effectIndex, turnNumber.value)
+            oncePerTurnEffectTurns.set(source.instance.id, usedEffectTurns)
+          }
+
           effectQueue.push({
             effect,
             source: source.instance,
@@ -404,6 +456,7 @@ export const useGameStore = defineStore('game', () => {
     queueEffectEvent({ type: 'field', transition: 'leaves', instance, ownerIndex })
     owner.field.splice(cardIndex, 1)
     owner.graveyard.push(instance)
+    oncePerTurnEffectTurns.delete(instance.id)
   }
 
   function applyEffectAction(
@@ -412,6 +465,67 @@ export const useGameStore = defineStore('game', () => {
     resolution: EffectResolution,
     targetPlayerIndex?: number,
   ) {
+    if (action.type === EFFECT_ACTIONS.drawCard) {
+      const owner = players.value[resolution.sourceOwnerIndex]
+      if (!owner) {
+        throw new Error(
+          `Dono inválido para compra de carta do efeito de ${resolution.source.card.name}.`,
+        )
+      }
+
+      drawCards(owner, 1)
+      return
+    }
+
+    if (action.type === EFFECT_ACTIONS.discardCard) {
+      if (action.target.filter.zone !== ZONES.hand) {
+        throw new Error(
+          `Ação ${EFFECT_ACTIONS.discardCard} deve selecionar cartas da mão no efeito de ${resolution.source.card.name}.`,
+        )
+      }
+
+      const target = targets[0]
+      if (!target) {
+        message.value = `${resolution.source.card.name} não descartou nenhuma carta.`
+        return
+      }
+      if (target.zone !== ZONES.hand) {
+        throw new Error(
+          `Alvo inválido para descarte no efeito de ${resolution.source.card.name}.`,
+        )
+      }
+
+      const owner = players.value[target.ownerIndex]
+      if (!owner) {
+        throw new Error(
+          `Dono inválido para descarte do efeito de ${resolution.source.card.name}.`,
+        )
+      }
+
+      const cardIndex = owner.hand.findIndex(({ id }) => id === target.instance.id)
+      if (cardIndex < 0) {
+        throw new Error(
+          `Carta inválida para descarte no efeito de ${resolution.source.card.name}.`,
+        )
+      }
+      const [discardedCard] = owner.hand.splice(cardIndex, 1)
+      if (!discardedCard) {
+        throw new Error(
+          `Carta inválida para descarte no efeito de ${resolution.source.card.name}.`,
+        )
+      }
+
+      owner.graveyard.push(discardedCard)
+      message.value = `${resolution.source.card.name} descartou ${discardedCard.card.name}.`
+      return
+    }
+
+    if (action.type === EFFECT_ACTIONS.modifyManaReserve) {
+      throw new Error(
+        `Ação ${EFFECT_ACTIONS.modifyManaReserve} só pode ser usada em um efeito contínuo.`,
+      )
+    }
+
     if (action.type === EFFECT_ACTIONS.createToken) {
       const count = action.count ?? 1
       if (!Number.isInteger(count) || count < 1 || count > maxTokensPerEffect) {
@@ -543,6 +657,19 @@ export const useGameStore = defineStore('game', () => {
     checkStateBasedActions()
   }
 
+  function applyBattle(
+    first: CardInstance,
+    second: CardInstance,
+    resolution: EffectResolution,
+  ) {
+    const firstPower = getEffectiveStats(first).power
+    const secondPower = getEffectiveStats(second).power
+    first.damage = (first.damage ?? 0) + secondPower
+    second.damage = (second.damage ?? 0) + firstPower
+    message.value = `${first.card.name} e ${second.card.name} batalharam por ${resolution.source.card.name}.`
+    checkStateBasedActions()
+  }
+
   function resolveEffectQueue() {
     if (resolvingEffects || pendingEffectTarget.value) {
       return
@@ -570,10 +697,49 @@ export const useGameStore = defineStore('game', () => {
           )
         }
 
-        if (action.type === EFFECT_ACTIONS.createToken) {
+        if (action.type === EFFECT_ACTIONS.battle) {
+          const ownCandidates = getBattleCandidates(resolution.sourceOwnerIndex)
+          const opposingCandidates = getBattleCandidates(1 - resolution.sourceOwnerIndex)
+          if (!ownCandidates.length || !opposingCandidates.length) {
+            resolution.actionIndex += 1
+            continue
+          }
+
+          pendingEffectTarget.value = {
+            sourceName: resolution.source.card.name,
+            prompt: 'Escolha uma criatura que você controla',
+            candidates: ownCandidates,
+            playerCandidates: [],
+            selection: EFFECT_TARGET_SELECTIONS.one,
+            maxTargets: 1,
+            selectedInstanceIds: [],
+          }
+          message.value = `${resolution.source.card.name}: escolha uma criatura que você controla para a batalha.`
+          break
+        }
+
+        if (
+          action.type === EFFECT_ACTIONS.createToken ||
+          action.type === EFFECT_ACTIONS.drawCard
+        ) {
           applyEffectAction(action, [], resolution)
           resolution.actionIndex += 1
           continue
+        }
+
+        if (
+          action.type === EFFECT_ACTIONS.discardCard &&
+          action.target.selection !== EFFECT_TARGET_SELECTIONS.one
+        ) {
+          throw new Error(
+            `Ação ${EFFECT_ACTIONS.discardCard} deve selecionar uma carta no efeito de ${resolution.source.card.name}.`,
+          )
+        }
+
+        if (action.type === EFFECT_ACTIONS.modifyManaReserve) {
+          throw new Error(
+            `Ação ${EFFECT_ACTIONS.modifyManaReserve} só pode ser usada em um efeito contínuo.`,
+          )
         }
 
         const targets = getActionTargets(
@@ -655,6 +821,26 @@ export const useGameStore = defineStore('game', () => {
       resolvingEffects = false
     }
 
+    if (!pendingEffectTarget.value && !effectQueue.length && oneShotMagicIds.size) {
+      for (const instanceId of oneShotMagicIds) {
+        oneShotMagicIds.delete(instanceId)
+        const ownerIndex = players.value.findIndex((player) =>
+          player.field.some(({ id }) => id === instanceId),
+        )
+        const instance = players.value[ownerIndex]?.field.find(({ id }) => id === instanceId)
+
+        if (ownerIndex >= 0 && instance) {
+          removeFromField(ownerIndex, instance)
+          message.value = `${instance.card.name} foi para o cemitério após resolver.`
+        }
+      }
+
+      if (effectQueue.length) {
+        resolveEffectQueue()
+        return
+      }
+    }
+
     if (!pendingEffectTarget.value && !effectQueue.length && pendingTurnStart) {
       pendingTurnStart = false
       finishTurnStart()
@@ -665,11 +851,11 @@ export const useGameStore = defineStore('game', () => {
     const nextPlayer = currentPlayer.value
     if (nextPlayer.hasTakenTurn) {
       nextPlayer.maxMana += 1
-      nextPlayer.mana = nextPlayer.maxMana
+      nextPlayer.mana = getMaxMana(nextPlayer)
     } else {
       nextPlayer.hasTakenTurn = true
     }
-    message.value = `${nextPlayer.name} começou o turno com ${nextPlayer.maxMana} de mana.`
+    message.value = `${nextPlayer.name} começou o turno com ${getMaxMana(nextPlayer)} de mana.`
     drawCards(nextPlayer, 1)
     currentPhase.value = PHASES.mainOne
     queueEffectEvent({ type: 'phase', phase: PHASES.mainOne, ownerIndex: currentPlayerIndex.value })
@@ -688,9 +874,52 @@ export const useGameStore = defineStore('game', () => {
       !resolution ||
       !action ||
       action.type === EFFECT_ACTIONS.createToken ||
+      action.type === EFFECT_ACTIONS.drawCard ||
+      action.type === EFFECT_ACTIONS.modifyManaReserve ||
       !target
     ) {
       return false
+    }
+
+    if (action.type === EFFECT_ACTIONS.battle) {
+      if (!resolution.battleFirstTarget) {
+        if (target.ownerIndex !== resolution.sourceOwnerIndex) {
+          return false
+        }
+
+        resolution.battleFirstTarget = target.instance
+        const opposingCandidates = getBattleCandidates(1 - resolution.sourceOwnerIndex)
+        if (!opposingCandidates.length) {
+          delete resolution.battleFirstTarget
+          resolution.actionIndex += 1
+          pendingEffectTarget.value = null
+          resolveEffectQueue()
+          return true
+        }
+
+        pendingEffectTarget.value = {
+          sourceName: resolution.source.card.name,
+          prompt: 'Escolha uma criatura do oponente',
+          candidates: opposingCandidates,
+          playerCandidates: [],
+          selection: EFFECT_TARGET_SELECTIONS.one,
+          maxTargets: 1,
+          selectedInstanceIds: [],
+        }
+        message.value = `${resolution.source.card.name}: escolha uma criatura do oponente para a batalha.`
+        return true
+      }
+
+      if (target.ownerIndex === resolution.sourceOwnerIndex) {
+        return false
+      }
+
+      applyBattle(resolution.battleFirstTarget, target.instance, resolution)
+      delete resolution.battleFirstTarget
+      resolution.actionIndex += 1
+      pendingEffectTarget.value = null
+      resolveEffectQueue()
+      return true
     }
 
     applyEffectAction(action, [target], resolution)
@@ -820,10 +1049,17 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function canPlay(card: CardInstance) {
+    const requiresBattleTargets = (card.card.effects ?? []).some((effect) =>
+      effect.actions.some(({ type }) => type === EFFECT_ACTIONS.battle),
+    )
+
     return (
       !pendingEffectTarget.value &&
       canPlayCards.value &&
-      currentPlayer.value.mana >= getEffectiveStats(card).cost
+      currentPlayer.value.mana >= getEffectiveStats(card).cost &&
+      (!requiresBattleTargets ||
+        (getBattleCandidates(currentPlayerIndex.value).length > 0 &&
+          getBattleCandidates(1 - currentPlayerIndex.value).length > 0))
     )
   }
 
@@ -840,6 +1076,9 @@ export const useGameStore = defineStore('game', () => {
     instance.damage = 0
     player.field.push(instance)
     player.hand.splice(cardIndex, 1)
+    if (isOneShotMagic(instance)) {
+      oneShotMagicIds.add(instance.id)
+    }
     message.value = `${instance.card.name} entrou em campo.`
     queueEffectEvent({
       type: 'field',
@@ -891,6 +1130,7 @@ export const useGameStore = defineStore('game', () => {
     }
 
     isDiscarding.value = false
+
     for (const { instance } of getOwnedCards()) {
       instance.modifiers = (instance.modifiers ?? []).filter(
         (modifier) =>
@@ -902,7 +1142,9 @@ export const useGameStore = defineStore('game', () => {
         instance.damage = 0
       }
     }
+
     checkStateBasedActions()
+
     if (pendingEffectTarget.value) {
       return
     }
@@ -921,6 +1163,10 @@ export const useGameStore = defineStore('game', () => {
     return instance.card.type.startsWith('Criatura')
   }
 
+  function isOneShotMagic(instance: CardInstance) {
+    return instance.card.type === 'Mágica' || instance.card.type === 'Mágica Rápida'
+  }
+
   function hasKeyword(instance: CardInstance, keyword: string) {
     return instance.card.keywords.some((entry) =>
       entry
@@ -934,7 +1180,7 @@ export const useGameStore = defineStore('game', () => {
     return (
       isCreature(instance) &&
       (instance.summonedOnTurn !== turnNumber.value ||
-        hasKeyword(instance, 'Ímpeto'))
+        hasKeyword(instance, 'Ardor'))
     )
   }
 
@@ -1101,7 +1347,7 @@ export const useGameStore = defineStore('game', () => {
         )
       }
 
-      if (hasKeyword(attacker, 'Atropelar')) {
+      if (hasKeyword(attacker, 'Perfurar')) {
         const combinedBlockerResistance = assignedBlockers.reduce(
           (total, defender) => total + getEffectiveStats(defender).resistance,
           0,
@@ -1310,6 +1556,7 @@ export const useGameStore = defineStore('game', () => {
     phaseIndex,
     canPlayCards,
     getEffectiveStats,
+    getMaxMana,
     chooseEffectTarget,
     toggleEffectTarget,
     confirmEffectTargets,

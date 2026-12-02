@@ -65,6 +65,109 @@ describe('efeitos de cartas', () => {
     ).toBe(true)
   })
 
+  it('adiciona reserva de mana enquanto SÁBIO ANCESTRAL LYCANTROPO estiver em campo', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO ANCESTRAL LYCANTROPO')
+    if (!sage) {
+      throw new Error('Carta de teste SÁBIO ANCESTRAL LYCANTROPO ausente.')
+    }
+
+    const source = makeInstance(155, sage)
+    game.players[0].maxMana = 2
+    game.players[0].field.push(source)
+
+    expect(game.getMaxMana(game.players[0])).toBe(3)
+
+    game.players[0].field.splice(0, 1)
+    expect(game.getMaxMana(game.players[0])).toBe(2)
+  })
+
+  it('reabastece a mana incluindo o bônus contínuo do Sábio Lycan', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO ANCESTRAL LYCANTROPO')
+    if (!sage) {
+      throw new Error('Carta de teste SÁBIO ANCESTRAL LYCANTROPO ausente.')
+    }
+
+    game.players[0].maxMana = 2
+    game.players[0].hasTakenTurn = true
+    game.players[0].mana = 0
+    game.players[0].field.push(makeInstance(156, sage))
+
+    game.endTurn()
+    game.endTurn()
+
+    expect(game.players[0].mana).toBe(4)
+    expect(game.getMaxMana(game.players[0])).toBe(4)
+  })
+
+  it('compra no máximo uma carta por turno quando Lobos aliados entram', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO ANCESTRAL LYCANTROPO')
+    if (!sage) {
+      throw new Error('Carta de teste SÁBIO ANCESTRAL LYCANTROPO ausente.')
+    }
+
+    const firstDraw = makeInstance(157, makeCard({ name: 'Compra 1' }))
+    const secondDraw = makeInstance(158, makeCard({ name: 'Compra 2' }))
+    const thirdDraw = makeInstance(165, makeCard({ name: 'Compra 3' }))
+    const firstWolf = makeInstance(159, makeCard({ name: 'Lobo 1' }))
+    const secondWolf = makeInstance(160, makeCard({ name: 'Lobo 2' }))
+    game.players[0].field.push(makeInstance(161, sage))
+    game.players[0].hand.push(firstWolf, secondWolf)
+    game.players[0].deck = [firstDraw, secondDraw, thirdDraw]
+
+    expect(game.playCard(firstWolf)).toBe(true)
+    expect(game.playCard(secondWolf)).toBe(true)
+
+    expect(game.players[0].hand.map(({ id }) => id)).toEqual([firstDraw.id])
+    expect(game.players[0].deck.map(({ id }) => id)).toEqual([secondDraw.id, thirdDraw.id])
+
+    game.endTurn()
+    game.endTurn()
+    const nextTurnWolf = makeInstance(166, makeCard({ name: 'Lobo no próximo turno' }))
+    game.players[0].hand.push(nextTurnWolf)
+    expect(game.playCard(nextTurnWolf)).toBe(true)
+
+    expect(game.players[0].hand.map(({ id }) => id)).toEqual([
+      firstDraw.id,
+      secondDraw.id,
+      thirdDraw.id,
+    ])
+    expect(game.players[0].deck).toHaveLength(0)
+  })
+
+  it('compra uma carta quando uma ficha Lobo aliada entra em campo', () => {
+    const game = createGame()
+    const sage = cards.find(({ name }) => name === 'SÁBIO ANCESTRAL LYCANTROPO')
+    if (!sage) {
+      throw new Error('Carta de teste SÁBIO ANCESTRAL LYCANTROPO ausente.')
+    }
+
+    const wolfToken = makeCard({
+      name: 'Ficha de Lobo',
+      type: 'Criatura Token',
+      subtype: 'Lobo',
+    })
+    const creatorEffect: CardEffect = {
+      trigger: { type: EFFECT_TRIGGERS.entersField },
+      actions: [{ type: EFFECT_ACTIONS.createToken, card: wolfToken }],
+    }
+    const creator = makeInstance(
+      162,
+      makeCard({ name: 'Criador', subtype: 'Artífice', effects: [creatorEffect] }),
+    )
+    const drawnCard = makeInstance(163, makeCard({ name: 'Carta comprada' }))
+    game.players[0].field.push(makeInstance(164, sage))
+    game.players[0].hand.push(creator)
+    game.players[0].deck = [drawnCard]
+
+    expect(game.playCard(creator)).toBe(true)
+
+    expect(game.players[0].field.some(({ card }) => card.name === wolfToken.name)).toBe(true)
+    expect(game.players[0].hand.map(({ id }) => id)).toContain(drawnCard.id)
+  })
+
   it('causa dano ao jogador escolhido quando o Lobo Sangrento entra em campo', () => {
     const game = createGame()
     const bloodyWolf = cards.find(({ name }) => name === 'LOBO SANGRENTO CAMINHANTE')
@@ -99,6 +202,199 @@ describe('efeitos de cartas', () => {
     expect(game.chooseEffectTarget(target.id)).toBe(true)
     expect(target.damage).toBe(2)
     expect(game.players[1].field.some(({ id }) => id === target.id)).toBe(true)
+  })
+
+  it.each(['Mágica', 'Mágica Rápida'])(
+    'resolve %s e a envia ao cemitério',
+    (type) => {
+      const game = createGame()
+      const spellEffect: CardEffect = {
+        trigger: { type: EFFECT_TRIGGERS.entersField },
+        actions: [
+          {
+            type: EFFECT_ACTIONS.damage,
+            target: {
+              selection: EFFECT_TARGET_SELECTIONS.all,
+              filter: { type: 'Criatura' },
+            },
+            amount: 2,
+          },
+        ],
+      }
+      const spell = makeInstance(
+        170,
+        makeCard({ name: `Feitiço ${type}`, type, effects: [spellEffect] }),
+      )
+      const target = makeInstance(171, makeCard({ name: 'Alvo', defense: 5 }))
+      game.players[0].hand.push(spell)
+      game.players[1].field.push(target)
+
+      expect(game.playCard(spell)).toBe(true)
+
+      expect(target.damage).toBe(2)
+      expect(game.players[0].field.map(({ id }) => id)).not.toContain(spell.id)
+      expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
+    },
+  )
+
+  it('descarta uma carta escolhida e compra duas com Pilhagem Tentadora', () => {
+    const game = createGame()
+    const temptingLoot = cards.find(({ name }) => name === 'PILHAGEM TENTADORA')
+    if (!temptingLoot) {
+      throw new Error('Carta de teste Pilhagem Tentadora ausente.')
+    }
+
+    const spell = makeInstance(175, temptingLoot)
+    const firstDiscardOption = makeInstance(176, makeCard({ name: 'Carta para manter' }))
+    const discardedCard = makeInstance(177, makeCard({ name: 'Carta descartada' }))
+    const firstDraw = makeInstance(178, makeCard({ name: 'Compra 1' }))
+    const secondDraw = makeInstance(179, makeCard({ name: 'Compra 2' }))
+    game.players[0].hand.push(spell, firstDiscardOption, discardedCard)
+    game.players[0].deck = [firstDraw, secondDraw]
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.pendingEffectTarget?.candidates.map(({ instance }) => instance.id)).toEqual([
+      firstDiscardOption.id,
+      discardedCard.id,
+    ])
+
+    expect(game.chooseEffectTarget(discardedCard.id)).toBe(true)
+
+    expect(game.players[0].graveyard.map(({ id }) => id)).toEqual([
+      discardedCard.id,
+      spell.id,
+    ])
+    expect(game.players[0].hand.map(({ id }) => id)).toEqual([
+      firstDiscardOption.id,
+      firstDraw.id,
+      secondDraw.id,
+    ])
+    expect(game.players[0].deck).toHaveLength(0)
+    expect(game.pendingEffectTarget).toBeNull()
+  })
+
+  it('compra duas cartas com Pilhagem Tentadora se não houver carta para descartar', () => {
+    const game = createGame()
+    const temptingLoot = cards.find(({ name }) => name === 'PILHAGEM TENTADORA')
+    if (!temptingLoot) {
+      throw new Error('Carta de teste Pilhagem Tentadora ausente.')
+    }
+
+    const spell = makeInstance(180, temptingLoot)
+    const firstDraw = makeInstance(181, makeCard({ name: 'Compra 1' }))
+    const secondDraw = makeInstance(182, makeCard({ name: 'Compra 2' }))
+    game.players[0].hand.push(spell)
+    game.players[0].deck = [firstDraw, secondDraw]
+
+    expect(game.playCard(spell)).toBe(true)
+
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
+    expect(game.players[0].hand.map(({ id }) => id)).toEqual([firstDraw.id, secondDraw.id])
+    expect(game.pendingEffectTarget).toBeNull()
+  })
+
+  it('só permite ativar Batalha Territorial quando ambos os jogadores têm criaturas', () => {
+    const scenarios = [
+      { name: 'sem criatura aliada', ownCreature: false, opposingCreature: true },
+      { name: 'sem criatura oponente', ownCreature: true, opposingCreature: false },
+      { name: 'sem criaturas', ownCreature: false, opposingCreature: false },
+    ]
+
+    for (const [index, scenario] of scenarios.entries()) {
+      const game = createGame()
+      const battleSpell = cards.find(({ name }) => name === 'BATALHA TERRITORIAL')
+      if (!battleSpell) {
+        throw new Error('Carta de teste Batalha Territorial ausente.')
+      }
+
+      const spell = makeInstance(190 + index, battleSpell)
+      game.players[0].hand.push(spell)
+      if (scenario.ownCreature) {
+        game.players[0].field.push(makeInstance(193 + index, makeCard({ name: 'Aliada' })))
+      }
+      if (scenario.opposingCreature) {
+        game.players[1].field.push(makeInstance(196 + index, makeCard({ name: 'Oponente' })))
+      }
+
+      expect(game.canPlay(spell), scenario.name).toBe(false)
+      expect(game.playCard(spell), scenario.name).toBe(false)
+      expect(game.players[0].hand.map(({ id }) => id), scenario.name).toContain(spell.id)
+      expect(game.players[0].mana, scenario.name).toBe(20)
+    }
+  })
+
+  it('faz Batalha Territorial selecionar uma criatura de cada lado e aplica dano simultaneamente', () => {
+    const game = createGame()
+    const battleSpell = cards.find(({ name }) => name === 'BATALHA TERRITORIAL')
+    if (!battleSpell) {
+      throw new Error('Carta de teste Batalha Territorial ausente.')
+    }
+
+    const spell = makeInstance(200, battleSpell)
+    const ownCreature = makeInstance(
+      201,
+      makeCard({ name: 'Criatura aliada', attack: 3, defense: 2 }),
+    )
+    const opposingCreature = makeInstance(
+      202,
+      makeCard({ name: 'Criatura oponente', attack: 2, defense: 3 }),
+    )
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(ownCreature)
+    game.players[1].field.push(opposingCreature)
+
+    expect(game.canPlay(spell)).toBe(true)
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.pendingEffectTarget?.prompt).toBe('Escolha uma criatura que você controla')
+    expect(game.pendingEffectTarget?.candidates.map(({ instance }) => instance.id)).toEqual([
+      ownCreature.id,
+    ])
+
+    expect(game.chooseEffectTarget(ownCreature.id)).toBe(true)
+    expect(game.pendingEffectTarget?.prompt).toBe('Escolha uma criatura do oponente')
+    expect(game.pendingEffectTarget?.candidates.map(({ instance }) => instance.id)).toEqual([
+      opposingCreature.id,
+    ])
+    expect(game.chooseEffectTarget(opposingCreature.id)).toBe(true)
+
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(ownCreature.id)
+    expect(game.players[1].graveyard.map(({ id }) => id)).toContain(opposingCreature.id)
+    expect(game.pendingEffectTarget).toBeNull()
+  })
+
+  it('mantém a Mágica Rápida em campo até a escolha do alvo ser resolvida', () => {
+    const game = createGame()
+    const spellEffect: CardEffect = {
+      trigger: { type: EFFECT_TRIGGERS.entersField },
+      actions: [
+        {
+          type: EFFECT_ACTIONS.destroy,
+          target: {
+            selection: EFFECT_TARGET_SELECTIONS.one,
+            filter: { type: 'Criatura' },
+          },
+        },
+      ],
+    }
+    const spell = makeInstance(
+      172,
+      makeCard({ name: 'Destruição Rápida', type: 'Mágica Rápida', effects: [spellEffect] }),
+    )
+    const firstTarget = makeInstance(173, makeCard({ name: 'Alvo 1' }))
+    const secondTarget = makeInstance(174, makeCard({ name: 'Alvo 2' }))
+    game.players[0].hand.push(spell)
+    game.players[1].field.push(firstTarget, secondTarget)
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.players[0].field.map(({ id }) => id)).toContain(spell.id)
+    expect(game.players[0].graveyard.map(({ id }) => id)).not.toContain(spell.id)
+
+    expect(game.chooseEffectTarget(firstTarget.id)).toBe(true)
+
+    expect(game.players[0].field.map(({ id }) => id)).not.toContain(spell.id)
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
+    expect(game.players[1].graveyard.map(({ id }) => id)).toContain(firstTarget.id)
   })
 
   it('permite à Sombra da Lua escolher até duas criaturas para contadores -1/-1', () => {
@@ -226,7 +522,7 @@ describe('efeitos de cartas', () => {
     }
     const aura = makeInstance(
       102,
-      makeCard({ name: 'Aura', type: 'Encantamento', effects: [continuousEffect] }),
+      makeCard({ name: 'Aura', type: 'Mágica Contínua', effects: [continuousEffect] }),
     )
     const friendlyWolf = makeInstance(103, makeCard())
     const enemyWolf = makeInstance(104, makeCard())
@@ -261,7 +557,7 @@ describe('efeitos de cartas', () => {
     expect(game.getEffectiveStats(source)).toMatchObject({ power: 4, resistance: 3 })
   })
 
-  it('permite atacar no turno de entrada para criatura com Ímpeto', () => {
+  it('permite atacar no turno de entrada para criatura com Ardor', () => {
     const game = createGame()
     const asura = cards.find(({ name }) => name === 'ASURA, O DESTRONADOR')
     if (!asura) {
@@ -278,11 +574,11 @@ describe('efeitos de cartas', () => {
     expect(game.toggleAttacker(attacker)).toBe(true)
   })
 
-  it('impede atacar no turno de entrada para criatura sem Ímpeto', () => {
+  it('impede atacar no turno de entrada para criatura sem Ardor', () => {
     const game = createGame()
     const blocker = makeInstance(
       154,
-      makeCard({ name: 'Criatura sem Ímpeto', subtype: 'Lobo' }),
+      makeCard({ name: 'Criatura sem Ardor', subtype: 'Lobo' }),
     )
     game.players[0].hand.push(blocker)
 
@@ -291,7 +587,7 @@ describe('efeitos de cartas', () => {
     expect(game.toggleAttacker(blocker)).toBe(false)
   })
 
-  it('aplica a diferença do Atropelar aos pontos de vida com um bloqueador', () => {
+  it('aplica a diferença do Perfurar aos pontos de vida com um bloqueador', () => {
     const game = createGame()
     const krohzus = cards.find(({ name }) => name === 'KROHZUS, GENERAL DA MATILHA')
     if (!krohzus) {
@@ -313,7 +609,7 @@ describe('efeitos de cartas', () => {
     expect(game.players[1].life).toBe(29)
   })
 
-  it('soma resistências de vários bloqueadores para calcular Atropelar', () => {
+  it('soma resistências de vários bloqueadores para calcular Perfurar', () => {
     const game = createGame()
     const krohzus = cards.find(({ name }) => name === 'KROHZUS, GENERAL DA MATILHA')
     if (!krohzus) {
@@ -410,7 +706,7 @@ describe('efeitos de cartas', () => {
             filter: {
               controller: EFFECT_TARGET_CONTROLLERS.you,
               zone: ZONES.hand,
-              type: 'Encantamento',
+              type: 'Mágica Contínua',
               cost: 3,
             },
           },
@@ -420,11 +716,11 @@ describe('efeitos de cartas', () => {
     }
     const source = makeInstance(
       115,
-      makeCard({ name: 'Redutor', type: 'Encantamento', effects: [costEffect] }),
+      makeCard({ name: 'Redutor', type: 'Mágica Contínua', effects: [costEffect] }),
     )
     const spell = makeInstance(
       116,
-      makeCard({ name: 'Encantamento caro', type: 'Encantamento', cost: 3 }),
+      makeCard({ name: 'Mágica Contínua caro', type: 'Mágica Contínua', cost: 3 }),
     )
     game.players[0].field.push(source)
     game.players[0].hand.push(spell)
