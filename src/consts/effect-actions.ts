@@ -1,5 +1,6 @@
 export const EFFECT_ACTIONS = {
   modify: 'modify',
+  grantKeyword: 'grant-keyword',
   modifyManaReserve: 'modify-mana-reserve',
   createToken: 'create-token',
   drawCard: 'draw-card',

@@ -358,5 +358,37 @@
                 ]
             }
         ]
+    },
+    {
+        "name": "ESTOURO DA BOIADA",
+        "type": "Mágica Rápida",
+        "cost": 2,
+        "keywords": [],
+        "effect": "Até o final do turno, todas as criaturas você controla ganham Perfurar.",
+        "inscription": "",
+        "image": "estouro-da-boiada.jpeg",
+        "rarity": 1,
+        "effects": [
+            {
+                "trigger": {
+                    "type": "enters-field"
+                },
+                "actions": [
+                    {
+                        "type": "grant-keyword",
+                        "target": {
+                            "selection": "all",
+                            "filter": {
+                                "controller": "you",
+                                "zone": "field",
+                                "type": "Criatura"
+                            }
+                        },
+                        "keywords": ["Perfurar"],
+                        "duration": "end-of-turn"
+                    }
+                ]
+            }
+        ]
     }
 ]

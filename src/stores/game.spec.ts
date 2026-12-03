@@ -653,6 +653,121 @@ describe('efeitos de cartas', () => {
     expect(game.getEffectiveStats(enemyWolf)).toMatchObject({ power: 2, resistance: 2 })
   })
 
+  it('concede Perfurar às criaturas aliadas atuais, preserva duplicatas e expira no fim do turno', () => {
+    const game = createGame()
+    const stampede = cards.find(({ name }) => name === 'ESTOURO DA BOIADA')
+    const krohzusCard = cards.find(({ name }) => name === 'KROHZUS, GENERAL DA MATILHA')
+    if (!stampede || !krohzusCard) {
+      throw new Error('Cartas de teste Estouro da Boiada ou Krohzus ausentes.')
+    }
+
+    const spell = makeInstance(183, stampede)
+    const newlyGranted = makeInstance(184, makeCard({ name: 'Criatura aliada' }))
+    const attacker = makeInstance(185, krohzusCard)
+    const enemy = makeInstance(186, makeCard({ name: 'Criatura inimiga' }))
+    const lateEntry = makeInstance(187, makeCard({ name: 'Criatura que entrou depois' }))
+    const blocker = makeInstance(188, makeCard({ name: 'Bloqueador', defense: 2 }))
+    attacker.summonedOnTurn = 0
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(newlyGranted, attacker)
+    game.players[1].field.push(enemy, blocker)
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.getEffectiveKeywords(newlyGranted)).toEqual(['Perfurar'])
+    expect(game.getEffectiveKeywordCount(attacker, 'Perfurar')).toBe(2)
+    expect(game.getEffectiveKeywords(enemy)).toEqual([])
+
+    game.players[0].field.push(lateEntry)
+    expect(game.getEffectiveKeywords(lateEntry)).toEqual([])
+
+    game.goToPhase(PHASES.combat)
+    expect(game.toggleAttacker(attacker)).toBe(true)
+    expect(game.declareAttack()).toBe(true)
+    expect(game.assignBlocker(blocker.id, attacker.id)).toBe(true)
+    expect(game.declareDefenders()).toBe(true)
+    expect(game.players[1].life).toBe(28)
+
+    game.endTurn()
+    expect(game.getEffectiveKeywords(newlyGranted)).toEqual([])
+    expect(game.getEffectiveKeywordCount(attacker, 'Perfurar')).toBe(1)
+  })
+
+  it('concede keywords continuamente a criaturas atuais e futuras enquanto a fonte estiver em campo', () => {
+    const game = createGame()
+    const continuousEffect: CardEffect = {
+      trigger: { type: EFFECT_TRIGGERS.continuous },
+      actions: [
+        {
+          type: EFFECT_ACTIONS.grantKeyword,
+          target: {
+            selection: EFFECT_TARGET_SELECTIONS.all,
+            filter: {
+              controller: EFFECT_TARGET_CONTROLLERS.you,
+              type: 'Criatura',
+            },
+          },
+          keywords: ['Perfurar'],
+        },
+      ],
+    }
+    const source = makeInstance(
+      189,
+      makeCard({ name: 'Mágica Contínua', type: 'Mágica Contínua', effects: [continuousEffect] }),
+    )
+    const existingCreature = makeInstance(190, makeCard({ name: 'Criatura existente' }))
+    const futureCreature = makeInstance(191, makeCard({ name: 'Criatura futura' }))
+    const enemyCreature = makeInstance(192, makeCard({ name: 'Criatura inimiga' }))
+    game.players[0].field.push(source, existingCreature)
+    game.players[1].field.push(enemyCreature)
+
+    expect(game.getEffectiveKeywords(existingCreature)).toEqual(['Perfurar'])
+    expect(game.getEffectiveKeywords(enemyCreature)).toEqual([])
+
+    game.players[0].field.push(futureCreature)
+    expect(game.getEffectiveKeywords(futureCreature)).toEqual(['Perfurar'])
+
+    game.players[0].field.splice(
+      game.players[0].field.findIndex(({ id }) => id === source.id),
+      1,
+    )
+    expect(game.getEffectiveKeywords(existingCreature)).toEqual([])
+    expect(game.getEffectiveKeywords(futureCreature)).toEqual([])
+  })
+
+  it('mantém keywords concedidas permanentemente após o fim do turno', () => {
+    const game = createGame()
+    const permanentGrant: CardEffect = {
+      trigger: { type: EFFECT_TRIGGERS.entersField },
+      actions: [
+        {
+          type: EFFECT_ACTIONS.grantKeyword,
+          target: {
+            selection: EFFECT_TARGET_SELECTIONS.all,
+            filter: {
+              controller: EFFECT_TARGET_CONTROLLERS.you,
+              type: 'Criatura',
+            },
+          },
+          keywords: ['Ameaçar'],
+          duration: EFFECT_DURATIONS.permanent,
+        },
+      ],
+    }
+    const spell = makeInstance(
+      193,
+      makeCard({ name: 'Concessão Permanente', type: 'Mágica', effects: [permanentGrant] }),
+    )
+    const creature = makeInstance(194, makeCard({ name: 'Criatura aliada' }))
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(creature)
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.getEffectiveKeywords(creature)).toEqual(['Ameaçar'])
+
+    game.endTurn()
+    expect(game.getEffectiveKeywords(creature)).toEqual(['Ameaçar'])
+  })
+
   it('inclui contadores +1/+1 e -1/-1 nos atributos efetivos', () => {
     const game = createGame()
     const creature = makeInstance(123, makeCard({ attack: 3, defense: 4 }))

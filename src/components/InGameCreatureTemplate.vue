@@ -13,6 +13,7 @@ const props = defineProps<{
   basePower: number
   baseResistance: number
   counters: CardCounterDisplay[]
+  keywords: string[]
 }>()
 
 const images = import.meta.glob<string>('/src/assets/cards-images/*', {
@@ -40,6 +41,7 @@ const showCost = computed(
 )
 const powerColor = computed(() => statColor(props.power, props.basePower))
 const resistanceColor = computed(() => statColor(props.resistance, props.baseResistance))
+const keywordsText = computed(() => props.keywords.join(' · '))
 const idPrefix = `in-game-creature-${useId()}`
 const ids = {
   background: `${idPrefix}-background`,
@@ -150,6 +152,11 @@ function statColor(value: number, base: number) {
       <text x="375" y="123" text-anchor="middle" class="card-title">{{ props.card.name }}</text>
     </g>
 
+    <g v-if="keywordsText" :filter="`url(#${ids.shadow})`">
+      <rect x="185" y="770" width="380" height="48" rx="8" fill="#08090b" opacity="0.82" />
+      <text x="375" y="801" text-anchor="middle" class="card-keyword">{{ keywordsText }}</text>
+    </g>
+
     <g v-if="showCost" :filter="`url(#${ids.shadow})`">
       <polygon points="100,38 160,82 160,158 100,202 40,158 40,82" :fill="`url(#${ids.metal})`" stroke="#000000"
         stroke-width="6" />
@@ -195,6 +202,13 @@ function statColor(value: number, base: number) {
   fill: #100b07;
   font-size: 18px;
   letter-spacing: 0.5px;
+}
+
+.card-keyword {
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-weight: bold;
+  fill: #f0e6d2;
+  font-size: 21px;
 }
 
 .stat-text {

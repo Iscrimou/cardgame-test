@@ -11,6 +11,7 @@ defineProps<{
   basePower: number
   baseResistance: number
   counters: CardCounterDisplay[]
+  keywords: string[]
 }>()
 </script>
 
@@ -23,5 +24,6 @@ defineProps<{
     :base-power="basePower"
     :base-resistance="baseResistance"
     :counters="counters"
+    :keywords="keywords"
   />
 </template>
