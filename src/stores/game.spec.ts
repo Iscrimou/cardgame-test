@@ -397,6 +397,32 @@ describe('efeitos de cartas', () => {
     expect(game.players[1].graveyard.map(({ id }) => id)).toContain(firstTarget.id)
   })
 
+  it('Expurgo da Bruxaria permite destruir uma criatura aliada ou inimiga', () => {
+    const game = createGame()
+    const expurgation = cards.find(({ name }) => name === 'EXPURGO DA BRUXARIA')
+    if (!expurgation) {
+      throw new Error('Carta de teste Expurgo da Bruxaria ausente.')
+    }
+
+    const spell = makeInstance(185, expurgation)
+    const ownTarget = makeInstance(186, makeCard({ name: 'Criatura aliada' }))
+    const opposingTarget = makeInstance(187, makeCard({ name: 'Criatura inimiga' }))
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(ownTarget)
+    game.players[1].field.push(opposingTarget)
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.pendingEffectTarget?.candidates.map(({ instance }) => instance.id)).toEqual([
+      ownTarget.id,
+      opposingTarget.id,
+    ])
+
+    expect(game.chooseEffectTarget(opposingTarget.id)).toBe(true)
+    expect(game.players[1].graveyard.map(({ id }) => id)).toContain(opposingTarget.id)
+    expect(game.players[1].field.map(({ id }) => id)).not.toContain(opposingTarget.id)
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
+  })
+
   it('permite à Sombra da Lua escolher até duas criaturas para contadores -1/-1', () => {
     const game = createGame()
     const moonShadow = cards.find(({ name }) => name === 'SOMBRA DA LUA')

@@ -3,7 +3,11 @@ import rarities from '@/data/rarity.json'
 import type { Card } from '@/types/card'
 import { computed } from 'vue'
 
-const props = defineProps<{ card: Card }>()
+const props = defineProps<{
+  card: Card
+  power?: number
+  defense?: number
+}>()
 
 const images = import.meta.glob<string>('/src/assets/cards-images/*', {
   eager: true,
@@ -24,6 +28,10 @@ const imageHref = computed(() => {
 
 const typeLine = computed(() => `${props.card.type} — ${props.card.subtype}`)
 const keywordsText = computed(() => props.card.keywords.join(' · '))
+const power = computed(() => props.power ?? props.card.attack)
+const defense = computed(() => props.defense ?? props.card.defense)
+const powerColor = computed(() => statColor(power.value, props.card.attack))
+const defenseColor = computed(() => statColor(defense.value, props.card.defense))
 const rarityColor = computed(() => {
   const rarity = rarities.find(({ id }) => id === props.card.rarity)
 
@@ -33,6 +41,14 @@ const rarityColor = computed(() => {
 
   return rarity.color
 })
+
+function statColor(value?: number, base?: number) {
+  if (value === undefined || base === undefined || value === base) {
+    return '#f0e6d2'
+  }
+
+  return value > base ? '#4ade80' : '#f87171'
+}
 </script>
 
 <template>
@@ -330,7 +346,7 @@ const rarityColor = computed(() => {
         stroke="#1a0000"
         stroke-width="2.5"
       />
-      <text x="100" y="935" class="stat-text">{{ props.card.attack }}</text>
+      <text x="100" y="935" :fill="powerColor" class="stat-text">{{ power }}</text>
     </g>
 
     <g id="Defense-Stat" filter="url(#heavyShadow)">
@@ -346,7 +362,7 @@ const rarityColor = computed(() => {
         stroke="#080c12"
         stroke-width="2.5"
       />
-      <text x="650" y="935" class="stat-text">{{ props.card.defense }}</text>
+      <text x="650" y="935" :fill="defenseColor" class="stat-text">{{ defense }}</text>
     </g>
 
     <g id="Center-Emblem" filter="url(#heavyShadow)">
@@ -403,7 +419,6 @@ const rarityColor = computed(() => {
 .stat-text {
   font-family: 'Impact', 'Arial Black', sans-serif;
   font-weight: bold;
-  fill: #f0e6d2;
   font-size: 42px;
   text-anchor: middle;
   dominant-baseline: central;
