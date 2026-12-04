@@ -14,7 +14,9 @@ const props = defineProps<{
 
 const gameStore = useGameStore()
 const effectiveStats = computed(() => gameStore.getEffectiveStats(props.instance))
-const effectiveKeywords = computed(() => gameStore.getEffectiveKeywords(props.instance))
+const effectiveKeywords = computed(() =>
+  gameStore.getEffectiveKeywordEntries(props.instance),
+)
 const resistance = computed(() =>
   Math.max(0, effectiveStats.value.resistance - (props.instance.damage ?? 0)),
 )

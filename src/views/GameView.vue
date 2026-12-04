@@ -92,6 +92,14 @@ const zoomedKeywords = computed(() => {
     ]
   })
 })
+const zoomedCardKeywords = computed(() => {
+  const instance = zoomedCard.value
+  if (!instance?.card.type.startsWith('Criatura')) {
+    return []
+  }
+
+  return gameStore.getEffectiveKeywordEntries(instance)
+})
 
 const zoomedCreatureStats = computed(() => {
   const instance = zoomedCard.value
@@ -580,12 +588,14 @@ startGame()
             :card="zoomedCard.card"
             :power="zoomedCreatureStats?.power"
             :defense="zoomedCreatureStats?.defense"
+            :keywords="zoomedCardKeywords"
           />
           <CardTemplate
             v-else
             :card="zoomedCard.card"
             :power="zoomedCreatureStats?.power"
             :defense="zoomedCreatureStats?.defense"
+            :keywords="zoomedCardKeywords"
           />
         </div>
         <aside class="max-h-[30vh] w-full space-y-3 overflow-y-auto sm:max-h-[85vh] sm:w-72">

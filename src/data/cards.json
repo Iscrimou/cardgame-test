@@ -254,6 +254,18 @@
                         },
                         "power": 1,
                         "resistance": 1
+                    },
+                    {
+                        "type": "grant-keyword",
+                        "target": {
+                            "selection": "all",
+                            "filter": {
+                                "controller": "you",
+                                "type": "Criatura",
+                                "subtype": "Lobo"
+                            }
+                        },
+                        "keywords": ["Antecipar"]
                     }
                 ]
             }

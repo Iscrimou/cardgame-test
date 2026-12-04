@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue'
 import { ZONES, type CardLocation } from '@/consts/zones'
 import type { Card } from '@/types/card'
-import type { CardCounterDisplay } from '@/types/game'
+import type { CardCounterDisplay, EffectiveKeyword } from '@/types/game'
 
 const props = defineProps<{
   card: Card
@@ -13,7 +13,7 @@ const props = defineProps<{
   basePower: number
   baseResistance: number
   counters: CardCounterDisplay[]
-  keywords: string[]
+  keywords: EffectiveKeyword[]
 }>()
 
 const images = import.meta.glob<string>('/src/assets/cards-images/*', {
@@ -41,7 +41,7 @@ const showCost = computed(
 )
 const powerColor = computed(() => statColor(props.power, props.basePower))
 const resistanceColor = computed(() => statColor(props.resistance, props.baseResistance))
-const keywordsText = computed(() => props.keywords.join(' · '))
+const keywordsText = computed(() => props.keywords)
 const idPrefix = `in-game-creature-${useId()}`
 const ids = {
   background: `${idPrefix}-background`,
@@ -152,9 +152,14 @@ function statColor(value: number, base: number) {
       <text x="375" y="123" text-anchor="middle" class="card-title">{{ props.card.name }}</text>
     </g>
 
-    <g v-if="keywordsText" :filter="`url(#${ids.shadow})`">
+    <g v-if="keywordsText.length" :filter="`url(#${ids.shadow})`">
       <rect x="185" y="770" width="380" height="48" rx="8" fill="#08090b" opacity="0.82" />
-      <text x="375" y="801" text-anchor="middle" class="card-keyword">{{ keywordsText }}</text>
+      <text x="375" y="801" text-anchor="middle" class="card-keyword">
+        <tspan v-for="(entry, index) in keywordsText" :key="`${entry.keyword}-${index}`">
+          <tspan v-if="index > 0" class="card-keyword-separator"> · </tspan>
+          <tspan :fill="entry.granted ? '#60a5fa' : '#f0e6d2'">{{ entry.keyword }}</tspan>
+        </tspan>
+      </text>
     </g>
 
     <g v-if="showCost" :filter="`url(#${ids.shadow})`">
@@ -209,6 +214,10 @@ function statColor(value: number, base: number) {
   font-weight: bold;
   fill: #f0e6d2;
   font-size: 21px;
+}
+
+.card-keyword-separator {
+  fill: #f0e6d2;
 }
 
 .stat-text {

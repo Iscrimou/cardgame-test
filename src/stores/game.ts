@@ -19,6 +19,7 @@ import type {
   CardInstance,
   CardKeywordModifier,
   CardStatModifier,
+  EffectiveKeyword,
   EffectResolution,
   EffectiveStats,
   FieldEvent,
@@ -249,10 +250,12 @@ export const useGameStore = defineStore('game', () => {
     return normalizedKeywords
   }
 
-  function getEffectiveKeywords(instance: CardInstance): string[] {
-    const keywords = normalizeKeywords(instance.card.keywords)
+  function getEffectiveKeywordEntries(instance: CardInstance): EffectiveKeyword[] {
+    const keywords: EffectiveKeyword[] = normalizeKeywords(instance.card.keywords).map(
+      (keyword) => ({ keyword, granted: false }),
+    )
     for (const modifier of instance.keywordModifiers ?? []) {
-      keywords.push(...modifier.keywords)
+      keywords.push(...modifier.keywords.map((keyword) => ({ keyword, granted: true })))
     }
 
     const target = getOwnedCards().find(({ instance: candidate }) => candidate.id === instance.id)
@@ -280,13 +283,21 @@ export const useGameStore = defineStore('game', () => {
             matchesTargetFilter(target, source.ownerIndex, action.target.filter)
 
           if (appliesToSource || appliesToAll) {
-            keywords.push(...getGrantedKeywords(action.keywords, source.instance.card.name))
+            keywords.push(
+              ...getGrantedKeywords(action.keywords, source.instance.card.name).map(
+                (keyword) => ({ keyword, granted: true }),
+              ),
+            )
           }
         }
       }
     }
 
     return keywords
+  }
+
+  function getEffectiveKeywords(instance: CardInstance): string[] {
+    return getEffectiveKeywordEntries(instance).map(({ keyword }) => keyword)
   }
 
   function getEffectiveKeywordCount(instance: CardInstance, keyword: string): number {
@@ -1662,6 +1673,7 @@ export const useGameStore = defineStore('game', () => {
     phaseIndex,
     canPlayCards,
     getEffectiveStats,
+    getEffectiveKeywordEntries,
     getEffectiveKeywords,
     getEffectiveKeywordCount,
     getMaxMana,

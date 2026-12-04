@@ -677,6 +677,12 @@ describe('efeitos de cartas', () => {
 
     expect(game.getEffectiveStats(friendlyWolf)).toMatchObject({ power: 3, resistance: 3 })
     expect(game.getEffectiveStats(enemyWolf)).toMatchObject({ power: 2, resistance: 2 })
+    expect(game.getEffectiveKeywords(friendlyWolf)).toContain('Antecipar')
+    expect(game.getEffectiveKeywords(enemyWolf)).not.toContain('Antecipar')
+
+    const laterWolf = makeInstance(195, makeCard({ name: 'Lobo que entrou depois' }))
+    game.players[0].field.push(laterWolf)
+    expect(game.getEffectiveKeywords(laterWolf)).toContain('Antecipar')
   })
 
   it('concede Perfurar às criaturas aliadas atuais, preserva duplicatas e expira no fim do turno', () => {
@@ -700,7 +706,14 @@ describe('efeitos de cartas', () => {
 
     expect(game.playCard(spell)).toBe(true)
     expect(game.getEffectiveKeywords(newlyGranted)).toEqual(['Perfurar'])
+    expect(game.getEffectiveKeywordEntries(newlyGranted)).toEqual([
+      { keyword: 'Perfurar', granted: true },
+    ])
     expect(game.getEffectiveKeywordCount(attacker, 'Perfurar')).toBe(2)
+    expect(game.getEffectiveKeywordEntries(attacker)).toEqual([
+      { keyword: 'Perfurar', granted: false },
+      { keyword: 'Perfurar', granted: true },
+    ])
     expect(game.getEffectiveKeywords(enemy)).toEqual([])
 
     game.players[0].field.push(lateEntry)
@@ -715,7 +728,11 @@ describe('efeitos de cartas', () => {
 
     game.endTurn()
     expect(game.getEffectiveKeywords(newlyGranted)).toEqual([])
+    expect(game.getEffectiveKeywordEntries(newlyGranted)).toEqual([])
     expect(game.getEffectiveKeywordCount(attacker, 'Perfurar')).toBe(1)
+    expect(game.getEffectiveKeywordEntries(attacker)).toEqual([
+      { keyword: 'Perfurar', granted: false },
+    ])
   })
 
   it('concede keywords continuamente a criaturas atuais e futuras enquanto a fonte estiver em campo', () => {

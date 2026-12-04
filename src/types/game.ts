@@ -20,6 +20,11 @@ export type CardKeywordModifier = {
   expiresForPlayer?: number
 }
 
+export type EffectiveKeyword = {
+  keyword: string
+  granted: boolean
+}
+
 export type CardCounterType = '+1/+1' | '-1/-1'
 export type CardCounters = Partial<Record<CardCounterType, number>>
 export type CardCounterDisplay = { type: CardCounterType; count: number }

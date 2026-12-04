@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import type { Card } from '@/types/card'
+import type { EffectiveKeyword } from '@/types/game'
 
 const props = defineProps<{
   card: Card
   power?: number
   defense?: number
+  keywords?: EffectiveKeyword[]
 }>()
 
 const images = import.meta.glob<string>('/src/assets/cards-images/*', {
@@ -28,7 +30,17 @@ const imageHref = computed(() => {
 const typeLine = computed(() =>
   [props.card.type, props.card.subtype].filter(Boolean).join(' — '),
 )
-const keywordsText = computed(() => props.card.keywords.join(' · '))
+const keywordEntries = computed(
+  () =>
+    props.keywords ??
+    props.card.keywords.flatMap((entry) =>
+      entry
+        .split(',')
+        .map((keyword) => keyword.trim())
+        .filter(Boolean)
+        .map((keyword) => ({ keyword, granted: false })),
+    ),
+)
 const power = computed(() => props.power ?? props.card.attack)
 const defense = computed(() => props.defense ?? props.card.defense)
 const powerColor = computed(() => statColor(power.value, props.card.attack))
@@ -251,8 +263,16 @@ function statColor(value?: number, base?: number) {
         :stroke="`url(#${ids.metal})`"
         stroke-width="2"
       />
-      <text v-if="keywordsText" x="120" y="672" class="card-keyword">{{ keywordsText }}</text>
-      <foreignObject x="120" :y="keywordsText ? 690 : 660" width="510" height="180">
+      <text v-if="keywordEntries.length" x="120" y="672" class="card-keyword">
+        <tspan v-for="(entry, index) in keywordEntries" :key="`${entry.keyword}-${index}`">
+          <tspan v-if="index > 0"> · </tspan>
+          <tspan
+            :class="entry.granted ? 'text-blue-800' : ''"
+            :fill="entry.granted ? 'currentColor' : '#3b0d08'"
+          >{{ entry.keyword }}</tspan>
+        </tspan>
+      </text>
+      <foreignObject x="120" :y="keywordEntries.length ? 690 : 660" width="510" height="180">
         <div xmlns="http://www.w3.org/1999/xhtml" class="card-body">
           {{ props.card.effect }}
         </div>
