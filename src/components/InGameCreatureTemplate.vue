@@ -180,7 +180,8 @@ function statColor(value: number, base: number) {
       <title>{{ marker.keyword }}</title>
       <rect width="100" height="100" rx="8" :fill="marker.granted ? '#2563eb' : '#6b7280'" stroke="#111827"
         stroke-width="4" />
-      <image :href="marker.iconHref" x="7" y="7" width="74" height="74" preserveAspectRatio="xMidYMid meet" />
+      <image :href="marker.iconHref" x="7" y="7" :width="marker.keyword === 'Pacto de Sangue' ? 90 : 74"
+        :height="marker.keyword === 'Pacto de Sangue' ? 90 : 74" preserveAspectRatio="xMidYMid meet" />
     </g>
 
     <g v-if="showCost" :filter="`url(#${ids.shadow})`">
