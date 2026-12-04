@@ -61,6 +61,12 @@ export type CardEffectAction =
       duration?: StatModifierDuration
     }
   | {
+      type: typeof EFFECT_ACTIONS.grantKeyword
+      target: EffectTarget
+      keywords: string[]
+      duration?: StatModifierDuration
+    }
+  | {
       type: typeof EFFECT_ACTIONS.modifyManaReserve
       amount: number
       duration: typeof EFFECT_DURATIONS.whileSourceOnField
@@ -85,6 +91,14 @@ export type CardEffectAction =
 type ContinuousEffectAction =
   | (Omit<
       Extract<CardEffectAction, { type: typeof EFFECT_ACTIONS.modify }>,
+      'duration' | 'target'
+    > & {
+      target: Omit<EffectTarget, 'selection' | 'maxTargets'> & {
+        selection: typeof EFFECT_TARGET_SELECTIONS.source | typeof EFFECT_TARGET_SELECTIONS.all
+      }
+    })
+  | (Omit<
+      Extract<CardEffectAction, { type: typeof EFFECT_ACTIONS.grantKeyword }>,
       'duration' | 'target'
     > & {
       target: Omit<EffectTarget, 'selection' | 'maxTargets'> & {

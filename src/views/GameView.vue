@@ -5,7 +5,10 @@ import { PHASES } from '@/consts/phases'
 import { ZONES } from '@/consts/zones'
 import { EFFECT_TARGET_SELECTIONS } from '@/consts/effect-targets'
 import CardRenderer from '@/components/CardRenderer.vue'
+import CardTemplate from '@/components/CardTemplate.vue'
+import CreatureTokenTemplate from '@/components/CreatureTokenTemplate.vue'
 import InGameCardRenderer from '@/components/InGameCardRenderer.vue'
+import keywordData from '@/data/keywords.json'
 import DiscardCardButton from '@/components/game/DiscardCardButton.vue'
 import PlayCardButton from '@/components/game/PlayCardButton.vue'
 import ZoomCardButton from '@/components/game/ZoomCardButton.vue'
@@ -55,6 +58,61 @@ const selectedCardId = ref<number | null>(null)
 const zoomedCard = ref<CardInstance | null>(null)
 const graveyardOwner = ref<PlayerState | null>(null)
 const defendingCardId = ref<number | null>(null)
+const zoomedKeywords = computed(() => {
+  const instance = zoomedCard.value
+  if (!instance?.card.type.startsWith('Criatura')) {
+    return []
+  }
+
+  const baseKeywords = new Set(
+    normalizeKeywords(instance.card.keywords).map((keyword) => keyword.toLocaleLowerCase('pt-BR')),
+  )
+  const seenKeywords = new Set<string>()
+
+  return gameStore.getEffectiveKeywords(instance).flatMap((keyword) => {
+    const normalizedKeyword = keyword.toLocaleLowerCase('pt-BR')
+    if (seenKeywords.has(normalizedKeyword)) {
+      return []
+    }
+    seenKeywords.add(normalizedKeyword)
+
+    const definition = keywordData.find(
+      ({ name }) => name.toLocaleLowerCase('pt-BR') === normalizedKeyword,
+    )
+    if (!definition) {
+      throw new Error(`Descrição não encontrada para a keyword "${keyword}".`)
+    }
+
+    return [
+      {
+        name: definition.name,
+        description: definition.description,
+        granted: !baseKeywords.has(normalizedKeyword),
+      },
+    ]
+  })
+})
+const zoomedCardKeywords = computed(() => {
+  const instance = zoomedCard.value
+  if (!instance?.card.type.startsWith('Criatura')) {
+    return []
+  }
+
+  return gameStore.getEffectiveKeywordEntries(instance)
+})
+
+const zoomedCreatureStats = computed(() => {
+  const instance = zoomedCard.value
+  if (!instance?.card.type.startsWith('Criatura')) {
+    return null
+  }
+
+  const stats = gameStore.getEffectiveStats(instance)
+  return {
+    power: stats.power,
+    defense: Math.max(0, stats.resistance - (instance.damage ?? 0)),
+  }
+})
 const availableBlockTargets = computed(() =>
   currentPlayer.value.field.filter((instance) => attackers.value.includes(instance.id)),
 )
@@ -164,6 +222,19 @@ function closeZoom() {
   zoomedCard.value = null
 }
 
+function openZoom(instance: CardInstance) {
+  zoomedCard.value = instance
+}
+
+function normalizeKeywords(keywords: string[]) {
+  return keywords.flatMap((entry) =>
+    entry
+      .split(',')
+      .map((keyword) => keyword.trim())
+      .filter(Boolean),
+  )
+}
+
 function openGraveyard(player: PlayerState) {
   if (player.graveyard.length) {
     graveyardOwner.value = player
@@ -252,7 +323,7 @@ startGame()
               </button>
               <div v-if="selectedCardId === instance.id"
                 class="absolute left-1/2 top-2 z-10 flex -translate-x-1/2 scale-75 gap-2">
-                <ZoomCardButton :card-name="instance.card.name" @click="zoomedCard = instance" />
+                <ZoomCardButton :card-name="instance.card.name" @click="openZoom(instance)" />
               </div>
             </div>
             <template v-if="instance.card.type.startsWith('Criatura')">
@@ -310,7 +381,7 @@ startGame()
               </button>
               <div v-if="selectedCardId === instance.id"
                 class="absolute left-1/2 top-2 z-10 flex -translate-x-1/2 scale-75 gap-2">
-                <ZoomCardButton :card-name="instance.card.name" @click="zoomedCard = instance" />
+                <ZoomCardButton :card-name="instance.card.name" @click="openZoom(instance)" />
               </div>
             </div>
             <template v-if="instance.card.type.startsWith('Criatura')">
@@ -372,7 +443,7 @@ startGame()
               <InGameCardRenderer :instance="instance" :zone="ZONES.hand" />
             </button>
             <div v-if="selectedCardId === instance.id" class="absolute left-1/2 top-2 flex -translate-x-1/2 gap-2">
-              <ZoomCardButton :card-name="instance.card.name" @click="zoomedCard = instance" />
+              <ZoomCardButton :card-name="instance.card.name" @click="openZoom(instance)" />
               <PlayCardButton v-if="canPlay(instance)" :card-name="instance.card.name"
                 :cost="getEffectiveStats(instance).cost" @click="playCard(instance)" />
               <DiscardCardButton v-if="isDiscarding && currentPlayer.hand.length > 6" :card-name="instance.card.name"
@@ -505,7 +576,48 @@ startGame()
         &times;
       </button>
 
-      <div class="h-[min(85vh,calc((100vw-3rem)*1.4))] w-[min(calc(100vw-3rem),calc(85vh/1.4))]">
+      <div
+        v-if="zoomedCard.card.type.startsWith('Criatura')"
+        class="flex max-h-[90vh] max-w-[95vw] flex-col items-center gap-4 overflow-y-auto sm:flex-row"
+      >
+        <div
+          class="h-[min(55vh,calc((100vw-3rem)*1.4))] w-[min(calc(100vw-3rem),calc(55vh/1.4))] sm:h-[min(85vh,calc((100vw-24rem)*1.4))] sm:w-[min(calc(100vw-24rem),calc(85vh/1.4))]"
+        >
+          <CreatureTokenTemplate
+            v-if="zoomedCard.card.type.startsWith('Criatura Token')"
+            :card="zoomedCard.card"
+            :power="zoomedCreatureStats?.power"
+            :defense="zoomedCreatureStats?.defense"
+            :keywords="zoomedCardKeywords"
+          />
+          <CardTemplate
+            v-else
+            :card="zoomedCard.card"
+            :power="zoomedCreatureStats?.power"
+            :defense="zoomedCreatureStats?.defense"
+            :keywords="zoomedCardKeywords"
+          />
+        </div>
+        <aside class="max-h-[30vh] w-full space-y-3 overflow-y-auto sm:max-h-[85vh] sm:w-72">
+          <section
+            v-for="keyword in zoomedKeywords"
+            :key="keyword.name"
+            class="rounded-xl border border-[#302315] bg-[#80715b] p-4 shadow-xl"
+          >
+            <h2
+              class="text-base font-bold"
+              :class="keyword.granted ? 'text-blue-800' : 'text-[#3b0d08]'"
+            >
+              {{ keyword.name }}
+            </h2>
+            <p class="mt-2 text-sm leading-relaxed text-[#1c1610]">{{ keyword.description }}</p>
+          </section>
+          <p v-if="!zoomedKeywords.length" class="rounded-xl bg-slate-900/95 p-4 text-sm text-slate-300">
+            Esta criatura não possui keywords.
+          </p>
+        </aside>
+      </div>
+      <div v-else class="h-[min(85vh,calc((100vw-3rem)*1.4))] w-[min(calc(100vw-3rem),calc(85vh/1.4))]">
         <CardRenderer :card="zoomedCard.card" />
       </div>
     </div>

@@ -2,7 +2,8 @@
 import { computed, useId } from 'vue'
 import { ZONES, type CardLocation } from '@/consts/zones'
 import type { Card } from '@/types/card'
-import type { CardCounterDisplay } from '@/types/game'
+import type { CardCounterDisplay, EffectiveKeyword } from '@/types/game'
+import keywordData from '@/data/keywords.json'
 
 const props = defineProps<{
   card: Card
@@ -13,9 +14,16 @@ const props = defineProps<{
   basePower: number
   baseResistance: number
   counters: CardCounterDisplay[]
+  keywords: EffectiveKeyword[]
 }>()
 
 const images = import.meta.glob<string>('/src/assets/cards-images/*', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+const largeKeywordIconNames = new Set(['Pacto de Sangue', 'Veloz'])
+const keywordIcons = import.meta.glob<string>('/src/assets/icons/counters/*', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -40,6 +48,24 @@ const showCost = computed(
 )
 const powerColor = computed(() => statColor(props.power, props.basePower))
 const resistanceColor = computed(() => statColor(props.resistance, props.baseResistance))
+const keywordMarkers = computed(() =>
+  props.keywords.map(({ keyword, granted }, index) => {
+    const definition = keywordData.find(
+      ({ name }) => name.toLocaleLowerCase('pt-BR') === keyword.toLocaleLowerCase('pt-BR'),
+    )
+    if (!definition) {
+      throw new Error(`Definição não encontrada para a keyword "${keyword}".`)
+    }
+
+    const iconHref = keywordIcons[`/src/assets/icons/counters/${definition.icon}`]
+    if (!iconHref) {
+      throw new Error(`Ícone não encontrado para a keyword "${keyword}": ${definition.icon}`)
+    }
+
+    const iconSize = largeKeywordIconNames.has(definition.name) ? 90 : 74
+    return { keyword: definition.name, granted, iconHref, iconSize, index }
+  }),
+)
 const idPrefix = `in-game-creature-${useId()}`
 const ids = {
   background: `${idPrefix}-background`,
@@ -150,6 +176,16 @@ function statColor(value: number, base: number) {
       <text x="375" y="123" text-anchor="middle" class="card-title">{{ props.card.name }}</text>
     </g>
 
+    <g v-for="marker in keywordMarkers" :key="`${marker.keyword}-${marker.index}`"
+      :transform="`translate(36 ${(showCost ? 208 : 157) + marker.index * 100})`" :aria-label="marker.keyword"
+      :filter="`url(#${ids.shadow})`">
+      <title>{{ marker.keyword }}</title>
+      <rect width="100" height="100" rx="8" :fill="marker.granted ? '#2563eb' : '#6b7280'" stroke="#111827"
+        stroke-width="4" />
+      <image :href="marker.iconHref" x="7" y="7" :width="marker.iconSize" :height="marker.iconSize"
+        preserveAspectRatio="xMidYMid meet" />
+    </g>
+
     <g v-if="showCost" :filter="`url(#${ids.shadow})`">
       <polygon points="100,38 160,82 160,158 100,202 40,158 40,82" :fill="`url(#${ids.metal})`" stroke="#000000"
         stroke-width="6" />
@@ -195,6 +231,17 @@ function statColor(value: number, base: number) {
   fill: #100b07;
   font-size: 18px;
   letter-spacing: 0.5px;
+}
+
+.card-keyword {
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-weight: bold;
+  fill: #f0e6d2;
+  font-size: 21px;
+}
+
+.card-keyword-separator {
+  fill: #f0e6d2;
 }
 
 .stat-text {

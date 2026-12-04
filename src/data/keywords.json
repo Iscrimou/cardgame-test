@@ -1,0 +1,37 @@
+[
+    {
+        "name": "Perfurar",
+        "description": "Uma criatura com Perfurar quando está atacando um jogador e é bloqueada, todo o dano excedente é causado a vida do jogador defensor.",
+        "icon": "perfurar.png"
+    },
+    {
+        "name": "Pacto de Sangue",
+        "description": "Sempre que uma criatura com Pacto de Sangue causar dano, você ganha a mesma quantidade de vida.",
+        "icon": "pacto-de-sangue.png"
+    },
+    {
+        "name": "Guarda",
+        "description": "Uma criatura com Guarda não vira ao atacar.",
+        "icon": "guarda.png"
+    },
+    {
+        "name": "Ardor",
+        "description": "Uma criatura com Ardor entra em campo sem enjôo de invocação.",
+        "icon": "ardor.png"
+    },
+    {
+        "name": "Veloz",
+        "description": "Uma criatura com Veloz pode ser jogada a qualquer momento, como se fosse uma mágica rápida.",
+        "icon": "veloz.png"
+    },
+    {
+        "name": "Antecipar",
+        "description": "Uma criatura com Antecipar causa dano de combate antes da(s) criatura(s) bloqueadora(s).",
+        "icon": "antecipar.png"
+    },
+    {
+        "name": "Ameaçar",
+        "description": "Uma criatura com Ameaçar só pode ser bloqueada por duas ou mais criaturas.",
+        "icon": "ameacar.png"
+    }
+]

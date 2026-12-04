@@ -14,6 +14,9 @@ const props = defineProps<{
 
 const gameStore = useGameStore()
 const effectiveStats = computed(() => gameStore.getEffectiveStats(props.instance))
+const effectiveKeywords = computed(() =>
+  gameStore.getEffectiveKeywordEntries(props.instance),
+)
 const resistance = computed(() =>
   Math.max(0, effectiveStats.value.resistance - (props.instance.damage ?? 0)),
 )
@@ -37,6 +40,7 @@ const isCreature = computed(() => props.instance.card.type.startsWith('Criatura'
     :base-power="props.instance.card.attack ?? 0"
     :base-resistance="props.instance.card.defense ?? 0"
     :counters="counters"
+    :keywords="effectiveKeywords"
   />
   <InGameCreatureTemplate
     v-else-if="isCreature"
@@ -48,6 +52,7 @@ const isCreature = computed(() => props.instance.card.type.startsWith('Criatura'
     :base-power="props.instance.card.attack ?? 0"
     :base-resistance="props.instance.card.defense ?? 0"
     :counters="counters"
+    :keywords="effectiveKeywords"
   />
   <InGameMagicTemplate
     v-else

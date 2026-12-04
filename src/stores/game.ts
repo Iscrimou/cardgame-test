@@ -17,7 +17,9 @@ import type {
 } from '@/types/card'
 import type {
   CardInstance,
+  CardKeywordModifier,
   CardStatModifier,
+  EffectiveKeyword,
   EffectResolution,
   EffectiveStats,
   FieldEvent,
@@ -80,7 +82,6 @@ export const useGameStore = defineStore('game', () => {
       hasTakenTurn: false,
     }
   }
-
   // Reset the game state to its initial values
   function resetGame(): void {
     currentPlayerIndex.value = 0
@@ -225,6 +226,82 @@ export const useGameStore = defineStore('game', () => {
     }, 0)
 
     return Math.max(0, player.maxMana + ongoingManaBonus)
+  }
+
+  function normalizeKeywords(keywords: string[]): string[] {
+    return keywords.flatMap((entry) =>
+      entry
+        .split(',')
+        .map((keyword) => keyword.trim())
+        .filter(Boolean),
+    )
+  }
+
+  function getGrantedKeywords(keywords: string[], sourceName: string): string[] {
+    if (!Array.isArray(keywords)) {
+      throw new Error(`Keywords inválidas no efeito da carta ${sourceName}.`)
+    }
+
+    const normalizedKeywords = normalizeKeywords(keywords)
+    if (!normalizedKeywords.length) {
+      throw new Error(`Nenhuma keyword definida no efeito da carta ${sourceName}.`)
+    }
+
+    return normalizedKeywords
+  }
+
+  function getEffectiveKeywordEntries(instance: CardInstance): EffectiveKeyword[] {
+    const keywords: EffectiveKeyword[] = normalizeKeywords(instance.card.keywords).map(
+      (keyword) => ({ keyword, granted: false }),
+    )
+    for (const modifier of instance.keywordModifiers ?? []) {
+      keywords.push(...modifier.keywords.map((keyword) => ({ keyword, granted: true })))
+    }
+
+    const target = getOwnedCards().find(({ instance: candidate }) => candidate.id === instance.id)
+    if (!target) {
+      return keywords
+    }
+
+    for (const source of getOwnedCards(ZONES.field)) {
+      for (const effect of source.instance.card.effects ?? []) {
+        if (effect.trigger.type !== EFFECT_TRIGGERS.continuous) {
+          continue
+        }
+
+        for (const action of effect.actions) {
+          if (action.type !== EFFECT_ACTIONS.grantKeyword) {
+            continue
+          }
+
+          const appliesToSource =
+            action.target.selection === EFFECT_TARGET_SELECTIONS.source &&
+            source.instance.id === instance.id &&
+            matchesTargetFilter(target, source.ownerIndex, action.target.filter)
+          const appliesToAll =
+            action.target.selection === EFFECT_TARGET_SELECTIONS.all &&
+            matchesTargetFilter(target, source.ownerIndex, action.target.filter)
+
+          if (appliesToSource || appliesToAll) {
+            keywords.push(
+              ...getGrantedKeywords(action.keywords, source.instance.card.name).map(
+                (keyword) => ({ keyword, granted: true }),
+              ),
+            )
+          }
+        }
+      }
+    }
+
+    return keywords
+  }
+
+  function getEffectiveKeywords(instance: CardInstance): string[] {
+    return getEffectiveKeywordEntries(instance).map(({ keyword }) => keyword)
+  }
+
+  function getEffectiveKeywordCount(instance: CardInstance, keyword: string): number {
+    return getEffectiveKeywords(instance).filter((entry) => entry === keyword).length
   }
 
   function getEffectiveStats(instance: CardInstance): EffectiveStats {
@@ -520,6 +597,33 @@ export const useGameStore = defineStore('game', () => {
       return
     }
 
+    if (action.type === EFFECT_ACTIONS.grantKeyword) {
+      const keywords = getGrantedKeywords(action.keywords, resolution.source.card.name)
+      const duration = action.duration ?? EFFECT_DURATIONS.permanent
+      if (
+        duration !== EFFECT_DURATIONS.permanent &&
+        duration !== EFFECT_DURATIONS.endOfTurn
+      ) {
+        throw new Error(
+          `Duração inválida para conceder keywords no efeito de ${resolution.source.card.name}.`,
+        )
+      }
+
+      for (const { instance } of targets) {
+        const modifier: CardKeywordModifier = { keywords: [...keywords], duration }
+        if (duration === EFFECT_DURATIONS.endOfTurn) {
+          modifier.expiresAtTurn = turnNumber.value
+          modifier.expiresForPlayer = currentPlayerIndex.value
+        }
+        instance.keywordModifiers = [...(instance.keywordModifiers ?? []), modifier]
+      }
+
+      message.value = targets.length
+        ? `${resolution.source.card.name} concedeu ${keywords.join(', ')} a ${targets.map(({ instance }) => instance.card.name).join(', ')}.`
+        : `${resolution.source.card.name} não concedeu keywords.`
+      return
+    }
+
     if (action.type === EFFECT_ACTIONS.modifyManaReserve) {
       throw new Error(
         `Ação ${EFFECT_ACTIONS.modifyManaReserve} só pode ser usada em um efeito contínuo.`,
@@ -604,6 +708,7 @@ export const useGameStore = defineStore('game', () => {
           throw new Error(`Dono inválido para alvo do efeito de ${resolution.source.card.name}.`)
         }
         targetPlayer.life -= action.amount
+        gainLifeForDamage(resolution.source, resolution.sourceOwnerIndex, action.amount)
         message.value = `${resolution.source.card.name} causou ${action.amount} de dano a ${targetPlayer.name}.`
         if (action.amount > 0) {
           queueEffectEvent({
@@ -617,6 +722,7 @@ export const useGameStore = defineStore('game', () => {
       } else {
         for (const { instance } of targets) {
           instance.damage = (instance.damage ?? 0) + action.amount
+          gainLifeForDamage(resolution.source, resolution.sourceOwnerIndex, action.amount)
         }
         if (targets.length) {
           message.value = `${resolution.source.card.name} causou ${action.amount} de dano a ${targets[0]?.instance.card.name}.`
@@ -666,6 +772,8 @@ export const useGameStore = defineStore('game', () => {
     const secondPower = getEffectiveStats(second).power
     first.damage = (first.damage ?? 0) + secondPower
     second.damage = (second.damage ?? 0) + firstPower
+    gainLifeForDamage(first, resolution.sourceOwnerIndex, secondPower)
+    gainLifeForDamage(second, 1 - resolution.sourceOwnerIndex, firstPower)
     message.value = `${first.card.name} e ${second.card.name} batalharam por ${resolution.source.card.name}.`
     checkStateBasedActions()
   }
@@ -754,7 +862,8 @@ export const useGameStore = defineStore('game', () => {
         if (action.target.selection === EFFECT_TARGET_SELECTIONS.upTo) {
           if (
             action.type !== EFFECT_ACTIONS.addCounters &&
-            action.type !== EFFECT_ACTIONS.destroy
+            action.type !== EFFECT_ACTIONS.destroy &&
+            action.type !== EFFECT_ACTIONS.grantKeyword
           ) {
             throw new Error(
               `Seleção de até N alvos não suportada para o efeito de ${resolution.source.card.name}.`,
@@ -962,7 +1071,9 @@ export const useGameStore = defineStore('game', () => {
       !pending ||
       pending.selection !== EFFECT_TARGET_SELECTIONS.upTo ||
       !resolution ||
-      (action?.type !== EFFECT_ACTIONS.addCounters && action?.type !== EFFECT_ACTIONS.destroy)
+      (action?.type !== EFFECT_ACTIONS.addCounters &&
+        action?.type !== EFFECT_ACTIONS.destroy &&
+        action?.type !== EFFECT_ACTIONS.grantKeyword)
     ) {
       return false
     }
@@ -1142,6 +1253,21 @@ export const useGameStore = defineStore('game', () => {
         instance.damage = 0
       }
     }
+    for (const player of players.value) {
+      for (const instance of [
+        ...player.deck,
+        ...player.hand,
+        ...player.field,
+        ...player.graveyard,
+      ]) {
+        instance.keywordModifiers = (instance.keywordModifiers ?? []).filter(
+          (modifier) =>
+            modifier.duration !== EFFECT_DURATIONS.endOfTurn ||
+            modifier.expiresAtTurn !== turnNumber.value ||
+            modifier.expiresForPlayer !== currentPlayerIndex.value,
+        )
+      }
+    }
 
     checkStateBasedActions()
 
@@ -1168,12 +1294,19 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function hasKeyword(instance: CardInstance, keyword: string) {
-    return instance.card.keywords.some((entry) =>
-      entry
-        .split(',')
-        .map((item) => item.trim())
-        .includes(keyword),
-    )
+    return getEffectiveKeywords(instance).includes(keyword)
+  }
+
+  function gainLifeForDamage(source: CardInstance, ownerIndex: number, amount: number) {
+    if (amount <= 0 || !isCreature(source) || !hasKeyword(source, 'Pacto de Sangue')) {
+      return
+    }
+
+    const owner = players.value[ownerIndex]
+    if (!owner) {
+      throw new Error(`Dono inválido para a criatura ${source.card.name}.`)
+    }
+    owner.life += amount
   }
 
   function canAttackThisTurn(instance: CardInstance) {
@@ -1323,6 +1456,7 @@ export const useGameStore = defineStore('game', () => {
 
       if (!assignedBlockers.length) {
         defendingPlayer.life -= attackDamage
+        gainLifeForDamage(attacker, currentPlayerIndex.value, attackDamage)
         if (attackDamage > 0) {
           queueEffectEvent({
             type: 'damage-player',
@@ -1340,11 +1474,14 @@ export const useGameStore = defineStore('game', () => {
           assignedBlockers.length === 1
             ? attackDamage
             : (damageAssignments.value[attackerId]?.[defender.id] ?? 0)
+        const damageToAttacker = getEffectiveStats(defender).power
         damageByCard.set(defender.id, (damageByCard.get(defender.id) ?? 0) + damageToDefender)
         damageByCard.set(
           attacker.id,
-          (damageByCard.get(attacker.id) ?? 0) + getEffectiveStats(defender).power,
+          (damageByCard.get(attacker.id) ?? 0) + damageToAttacker,
         )
+        gainLifeForDamage(attacker, currentPlayerIndex.value, damageToDefender)
+        gainLifeForDamage(defender, 1 - currentPlayerIndex.value, damageToAttacker)
       }
 
       if (hasKeyword(attacker, 'Perfurar')) {
@@ -1355,6 +1492,7 @@ export const useGameStore = defineStore('game', () => {
         const trampleDamage = Math.max(0, attackDamage - combinedBlockerResistance)
         if (trampleDamage > 0) {
           defendingPlayer.life -= trampleDamage
+          gainLifeForDamage(attacker, currentPlayerIndex.value, trampleDamage)
           queueEffectEvent({
             type: 'damage-player',
             source: attacker,
@@ -1556,6 +1694,9 @@ export const useGameStore = defineStore('game', () => {
     phaseIndex,
     canPlayCards,
     getEffectiveStats,
+    getEffectiveKeywordEntries,
+    getEffectiveKeywords,
+    getEffectiveKeywordCount,
     getMaxMana,
     chooseEffectTarget,
     toggleEffectTarget,

@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import type { Card } from '@/types/card'
+import type { EffectiveKeyword } from '@/types/game'
 
-const props = defineProps<{ card: Card }>()
+const props = defineProps<{
+  card: Card
+  power?: number
+  defense?: number
+  keywords?: EffectiveKeyword[]
+}>()
 
 const images = import.meta.glob<string>('/src/assets/cards-images/*', {
   eager: true,
@@ -24,7 +30,21 @@ const imageHref = computed(() => {
 const typeLine = computed(() =>
   [props.card.type, props.card.subtype].filter(Boolean).join(' — '),
 )
-const keywordsText = computed(() => props.card.keywords.join(' · '))
+const keywordEntries = computed(
+  () =>
+    props.keywords ??
+    props.card.keywords.flatMap((entry) =>
+      entry
+        .split(',')
+        .map((keyword) => keyword.trim())
+        .filter(Boolean)
+        .map((keyword) => ({ keyword, granted: false })),
+    ),
+)
+const power = computed(() => props.power ?? props.card.attack)
+const defense = computed(() => props.defense ?? props.card.defense)
+const powerColor = computed(() => statColor(power.value, props.card.attack))
+const defenseColor = computed(() => statColor(defense.value, props.card.defense))
 const idPrefix = `token-${useId()}`
 const ids = computed(() => {
   return {
@@ -39,6 +59,14 @@ const ids = computed(() => {
     avatarClip: `${idPrefix}-avatar-clip`,
   }
 })
+
+function statColor(value?: number, base?: number) {
+  if (value === undefined || base === undefined || value === base) {
+    return '#f0e6d2'
+  }
+
+  return value > base ? '#4ade80' : '#f87171'
+}
 </script>
 
 <template>
@@ -235,8 +263,16 @@ const ids = computed(() => {
         :stroke="`url(#${ids.metal})`"
         stroke-width="2"
       />
-      <text v-if="keywordsText" x="120" y="672" class="card-keyword">{{ keywordsText }}</text>
-      <foreignObject x="120" :y="keywordsText ? 690 : 660" width="510" height="180">
+      <text v-if="keywordEntries.length" x="120" y="672" class="card-keyword">
+        <tspan v-for="(entry, index) in keywordEntries" :key="`${entry.keyword}-${index}`">
+          <tspan v-if="index > 0"> · </tspan>
+          <tspan
+            :class="entry.granted ? 'text-blue-800' : ''"
+            :fill="entry.granted ? 'currentColor' : '#3b0d08'"
+          >{{ entry.keyword }}</tspan>
+        </tspan>
+      </text>
+      <foreignObject x="120" :y="keywordEntries.length ? 690 : 660" width="510" height="180">
         <div xmlns="http://www.w3.org/1999/xhtml" class="card-body">
           {{ props.card.effect }}
         </div>
@@ -284,7 +320,7 @@ const ids = computed(() => {
         stroke="#1a0000"
         stroke-width="2.5"
       />
-      <text x="100" y="935" class="stat-text">{{ props.card.attack }}</text>
+      <text x="100" y="935" :fill="powerColor" class="stat-text">{{ power }}</text>
     </g>
 
     <g :filter="`url(#${ids.shadow})`">
@@ -300,7 +336,7 @@ const ids = computed(() => {
         stroke="#080c12"
         stroke-width="2.5"
       />
-      <text x="650" y="935" class="stat-text">{{ props.card.defense }}</text>
+      <text x="650" y="935" :fill="defenseColor" class="stat-text">{{ defense }}</text>
     </g>
   </svg>
 </template>
@@ -340,7 +376,6 @@ const ids = computed(() => {
 .stat-text {
   font-family: 'Impact', 'Arial Black', sans-serif;
   font-weight: bold;
-  fill: #f0e6d2;
   font-size: 42px;
   text-anchor: middle;
   dominant-baseline: central;

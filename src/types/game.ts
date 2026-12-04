@@ -13,6 +13,18 @@ export type CardStatModifier = {
   expiresForPlayer?: number
 }
 
+export type CardKeywordModifier = {
+  keywords: string[]
+  duration: StatModifierDuration
+  expiresAtTurn?: number
+  expiresForPlayer?: number
+}
+
+export type EffectiveKeyword = {
+  keyword: string
+  granted: boolean
+}
+
 export type CardCounterType = '+1/+1' | '-1/-1'
 export type CardCounters = Partial<Record<CardCounterType, number>>
 export type CardCounterDisplay = { type: CardCounterType; count: number }
@@ -23,6 +35,7 @@ export type CardInstance = {
   summonedOnTurn?: number
   damage?: number
   modifiers?: CardStatModifier[]
+  keywordModifiers?: CardKeywordModifier[]
   counters?: CardCounters
 }
 

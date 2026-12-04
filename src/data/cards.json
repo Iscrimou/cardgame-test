@@ -19,7 +19,7 @@
         "cost": 4,
         "attack": 4,
         "defense": 2,
-        "keywords": ["Pacto de sangue"],
+        "keywords": ["Pacto de Sangue"],
         "effect": "Quando essa criatura entra no campo de batalha, ele causa 2 pontos de dano a qualquer alvo.",
         "inscription": "Não pense que viverá muito após ouvir o uivo.",
         "image": "lobo-sangrento-caminhante.jpg",
@@ -163,7 +163,7 @@
         "cost": 4,
         "attack": 3,
         "defense": 2,
-        "keywords": ["Flash"],
+        "keywords": ["Veloz"],
         "effect": "Quando essa criatura entra no campo de batalha, você pode colocar um contador -1/-1 em até duas criaturas alvo.",
         "inscription": "As vítimas não viram nem ouviram, também, nem poderiam.",
         "image": "sombra-da-lua.jpg",
@@ -254,6 +254,18 @@
                         },
                         "power": 1,
                         "resistance": 1
+                    },
+                    {
+                        "type": "grant-keyword",
+                        "target": {
+                            "selection": "all",
+                            "filter": {
+                                "controller": "you",
+                                "type": "Criatura",
+                                "subtype": "Lobo"
+                            }
+                        },
+                        "keywords": ["Antecipar"]
                     }
                 ]
             }
@@ -354,6 +366,66 @@
                     },
                     {
                         "type": "draw-card"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "name": "ESTOURO DA BOIADA",
+        "type": "Mágica Rápida",
+        "cost": 2,
+        "keywords": [],
+        "effect": "Até o final do turno, todas as criaturas você controla ganham Perfurar.",
+        "inscription": "",
+        "image": "estouro-da-boiada.jpeg",
+        "rarity": 1,
+        "effects": [
+            {
+                "trigger": {
+                    "type": "enters-field"
+                },
+                "actions": [
+                    {
+                        "type": "grant-keyword",
+                        "target": {
+                            "selection": "all",
+                            "filter": {
+                                "controller": "you",
+                                "zone": "field",
+                                "type": "Criatura"
+                            }
+                        },
+                        "keywords": ["Perfurar"],
+                        "duration": "end-of-turn"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "name": "EXPURGO DA BRUXARIA",
+        "type": "Mágica Rápida",
+        "cost": 2,
+        "keywords": [],
+        "effect": "Destrua a criatura alvo.",
+        "inscription": "",
+        "image": "expurgo-da-bruxaria.jpeg",
+        "rarity": 1,
+        "effects": [
+            {
+                "trigger": {
+                    "type": "enters-field"
+                },
+                "actions": [
+                    {
+                        "type": "destroy",
+                        "target": {
+                            "selection": "one",
+                            "filter": {
+                                "type": "Criatura"
+                            }
+                        }
                     }
                 ]
             }

@@ -183,6 +183,7 @@ describe('efeitos de cartas', () => {
     expect(game.players[1].life).toBe(30)
     expect(game.chooseEffectPlayerTarget(1)).toBe(true)
     expect(game.players[1].life).toBe(28)
+    expect(game.players[0].life).toBe(32)
     expect(game.pendingEffectTarget).toBeNull()
   })
 
@@ -201,6 +202,7 @@ describe('efeitos de cartas', () => {
     expect(game.playCard(source)).toBe(true)
     expect(game.chooseEffectTarget(target.id)).toBe(true)
     expect(target.damage).toBe(2)
+    expect(game.players[0].life).toBe(32)
     expect(game.players[1].field.some(({ id }) => id === target.id)).toBe(true)
   })
 
@@ -333,11 +335,21 @@ describe('efeitos de cartas', () => {
     const spell = makeInstance(200, battleSpell)
     const ownCreature = makeInstance(
       201,
-      makeCard({ name: 'Criatura aliada', attack: 3, defense: 2 }),
+      makeCard({
+        name: 'Criatura aliada',
+        attack: 3,
+        defense: 2,
+        keywords: ['Pacto de Sangue'],
+      }),
     )
     const opposingCreature = makeInstance(
       202,
-      makeCard({ name: 'Criatura oponente', attack: 2, defense: 3 }),
+      makeCard({
+        name: 'Criatura oponente',
+        attack: 2,
+        defense: 3,
+        keywords: ['Pacto de Sangue'],
+      }),
     )
     game.players[0].hand.push(spell)
     game.players[0].field.push(ownCreature)
@@ -360,7 +372,40 @@ describe('efeitos de cartas', () => {
     expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
     expect(game.players[0].graveyard.map(({ id }) => id)).toContain(ownCreature.id)
     expect(game.players[1].graveyard.map(({ id }) => id)).toContain(opposingCreature.id)
+    expect(game.players[0].life).toBe(32)
+    expect(game.players[1].life).toBe(33)
     expect(game.pendingEffectTarget).toBeNull()
+  })
+
+  it('recupera vida do controlador de uma criatura com Pacto de Sangue no combate', () => {
+    const game = createGame()
+    const bloodyWolf = cards.find(({ name }) => name === 'LOBO SANGRENTO CAMINHANTE')
+    if (!bloodyWolf) {
+      throw new Error('Carta de teste Lobo Sangrento Caminhante ausente.')
+    }
+
+    const attacker = makeInstance(203, bloodyWolf)
+    attacker.summonedOnTurn = 0
+    const blocker = makeInstance(
+      204,
+      makeCard({
+        name: 'Bloqueador com Pacto',
+        attack: 2,
+        defense: 5,
+        keywords: ['Pacto de Sangue'],
+      }),
+    )
+    game.players[0].field.push(attacker)
+    game.players[1].field.push(blocker)
+
+    game.goToPhase(PHASES.combat)
+    expect(game.toggleAttacker(attacker)).toBe(true)
+    expect(game.declareAttack()).toBe(true)
+    expect(game.assignBlocker(blocker.id, attacker.id)).toBe(true)
+    expect(game.declareDefenders()).toBe(true)
+
+    expect(game.players[0].life).toBe(34)
+    expect(game.players[1].life).toBe(32)
   })
 
   it('mantém a Mágica Rápida em campo até a escolha do alvo ser resolvida', () => {
@@ -395,6 +440,32 @@ describe('efeitos de cartas', () => {
     expect(game.players[0].field.map(({ id }) => id)).not.toContain(spell.id)
     expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
     expect(game.players[1].graveyard.map(({ id }) => id)).toContain(firstTarget.id)
+  })
+
+  it('Expurgo da Bruxaria permite destruir uma criatura aliada ou inimiga', () => {
+    const game = createGame()
+    const expurgation = cards.find(({ name }) => name === 'EXPURGO DA BRUXARIA')
+    if (!expurgation) {
+      throw new Error('Carta de teste Expurgo da Bruxaria ausente.')
+    }
+
+    const spell = makeInstance(185, expurgation)
+    const ownTarget = makeInstance(186, makeCard({ name: 'Criatura aliada' }))
+    const opposingTarget = makeInstance(187, makeCard({ name: 'Criatura inimiga' }))
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(ownTarget)
+    game.players[1].field.push(opposingTarget)
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.pendingEffectTarget?.candidates.map(({ instance }) => instance.id)).toEqual([
+      ownTarget.id,
+      opposingTarget.id,
+    ])
+
+    expect(game.chooseEffectTarget(opposingTarget.id)).toBe(true)
+    expect(game.players[1].graveyard.map(({ id }) => id)).toContain(opposingTarget.id)
+    expect(game.players[1].field.map(({ id }) => id)).not.toContain(opposingTarget.id)
+    expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
   })
 
   it('permite à Sombra da Lua escolher até duas criaturas para contadores -1/-1', () => {
@@ -651,6 +722,138 @@ describe('efeitos de cartas', () => {
 
     expect(game.getEffectiveStats(friendlyWolf)).toMatchObject({ power: 3, resistance: 3 })
     expect(game.getEffectiveStats(enemyWolf)).toMatchObject({ power: 2, resistance: 2 })
+    expect(game.getEffectiveKeywords(friendlyWolf)).toContain('Antecipar')
+    expect(game.getEffectiveKeywords(enemyWolf)).not.toContain('Antecipar')
+
+    const laterWolf = makeInstance(195, makeCard({ name: 'Lobo que entrou depois' }))
+    game.players[0].field.push(laterWolf)
+    expect(game.getEffectiveKeywords(laterWolf)).toContain('Antecipar')
+  })
+
+  it('concede Perfurar às criaturas aliadas atuais, preserva duplicatas e expira no fim do turno', () => {
+    const game = createGame()
+    const stampede = cards.find(({ name }) => name === 'ESTOURO DA BOIADA')
+    const krohzusCard = cards.find(({ name }) => name === 'KROHZUS, GENERAL DA MATILHA')
+    if (!stampede || !krohzusCard) {
+      throw new Error('Cartas de teste Estouro da Boiada ou Krohzus ausentes.')
+    }
+
+    const spell = makeInstance(183, stampede)
+    const newlyGranted = makeInstance(184, makeCard({ name: 'Criatura aliada' }))
+    const attacker = makeInstance(185, krohzusCard)
+    const enemy = makeInstance(186, makeCard({ name: 'Criatura inimiga' }))
+    const lateEntry = makeInstance(187, makeCard({ name: 'Criatura que entrou depois' }))
+    const blocker = makeInstance(188, makeCard({ name: 'Bloqueador', defense: 2 }))
+    attacker.summonedOnTurn = 0
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(newlyGranted, attacker)
+    game.players[1].field.push(enemy, blocker)
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.getEffectiveKeywords(newlyGranted)).toEqual(['Perfurar'])
+    expect(game.getEffectiveKeywordEntries(newlyGranted)).toEqual([
+      { keyword: 'Perfurar', granted: true },
+    ])
+    expect(game.getEffectiveKeywordCount(attacker, 'Perfurar')).toBe(2)
+    expect(game.getEffectiveKeywordEntries(attacker)).toEqual([
+      { keyword: 'Perfurar', granted: false },
+      { keyword: 'Perfurar', granted: true },
+    ])
+    expect(game.getEffectiveKeywords(enemy)).toEqual([])
+
+    game.players[0].field.push(lateEntry)
+    expect(game.getEffectiveKeywords(lateEntry)).toEqual([])
+
+    game.goToPhase(PHASES.combat)
+    expect(game.toggleAttacker(attacker)).toBe(true)
+    expect(game.declareAttack()).toBe(true)
+    expect(game.assignBlocker(blocker.id, attacker.id)).toBe(true)
+    expect(game.declareDefenders()).toBe(true)
+    expect(game.players[1].life).toBe(28)
+
+    game.endTurn()
+    expect(game.getEffectiveKeywords(newlyGranted)).toEqual([])
+    expect(game.getEffectiveKeywordEntries(newlyGranted)).toEqual([])
+    expect(game.getEffectiveKeywordCount(attacker, 'Perfurar')).toBe(1)
+    expect(game.getEffectiveKeywordEntries(attacker)).toEqual([
+      { keyword: 'Perfurar', granted: false },
+    ])
+  })
+
+  it('concede keywords continuamente a criaturas atuais e futuras enquanto a fonte estiver em campo', () => {
+    const game = createGame()
+    const continuousEffect: CardEffect = {
+      trigger: { type: EFFECT_TRIGGERS.continuous },
+      actions: [
+        {
+          type: EFFECT_ACTIONS.grantKeyword,
+          target: {
+            selection: EFFECT_TARGET_SELECTIONS.all,
+            filter: {
+              controller: EFFECT_TARGET_CONTROLLERS.you,
+              type: 'Criatura',
+            },
+          },
+          keywords: ['Perfurar'],
+        },
+      ],
+    }
+    const source = makeInstance(
+      189,
+      makeCard({ name: 'Mágica Contínua', type: 'Mágica Contínua', effects: [continuousEffect] }),
+    )
+    const existingCreature = makeInstance(190, makeCard({ name: 'Criatura existente' }))
+    const futureCreature = makeInstance(191, makeCard({ name: 'Criatura futura' }))
+    const enemyCreature = makeInstance(192, makeCard({ name: 'Criatura inimiga' }))
+    game.players[0].field.push(source, existingCreature)
+    game.players[1].field.push(enemyCreature)
+
+    expect(game.getEffectiveKeywords(existingCreature)).toEqual(['Perfurar'])
+    expect(game.getEffectiveKeywords(enemyCreature)).toEqual([])
+
+    game.players[0].field.push(futureCreature)
+    expect(game.getEffectiveKeywords(futureCreature)).toEqual(['Perfurar'])
+
+    game.players[0].field.splice(
+      game.players[0].field.findIndex(({ id }) => id === source.id),
+      1,
+    )
+    expect(game.getEffectiveKeywords(existingCreature)).toEqual([])
+    expect(game.getEffectiveKeywords(futureCreature)).toEqual([])
+  })
+
+  it('mantém keywords concedidas permanentemente após o fim do turno', () => {
+    const game = createGame()
+    const permanentGrant: CardEffect = {
+      trigger: { type: EFFECT_TRIGGERS.entersField },
+      actions: [
+        {
+          type: EFFECT_ACTIONS.grantKeyword,
+          target: {
+            selection: EFFECT_TARGET_SELECTIONS.all,
+            filter: {
+              controller: EFFECT_TARGET_CONTROLLERS.you,
+              type: 'Criatura',
+            },
+          },
+          keywords: ['Ameaçar'],
+          duration: EFFECT_DURATIONS.permanent,
+        },
+      ],
+    }
+    const spell = makeInstance(
+      193,
+      makeCard({ name: 'Concessão Permanente', type: 'Mágica', effects: [permanentGrant] }),
+    )
+    const creature = makeInstance(194, makeCard({ name: 'Criatura aliada' }))
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(creature)
+
+    expect(game.playCard(spell)).toBe(true)
+    expect(game.getEffectiveKeywords(creature)).toEqual(['Ameaçar'])
+
+    game.endTurn()
+    expect(game.getEffectiveKeywords(creature)).toEqual(['Ameaçar'])
   })
 
   it('inclui contadores +1/+1 e -1/-1 nos atributos efetivos', () => {
