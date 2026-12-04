@@ -708,6 +708,7 @@ export const useGameStore = defineStore('game', () => {
           throw new Error(`Dono inválido para alvo do efeito de ${resolution.source.card.name}.`)
         }
         targetPlayer.life -= action.amount
+        gainLifeForDamage(resolution.source, resolution.sourceOwnerIndex, action.amount)
         message.value = `${resolution.source.card.name} causou ${action.amount} de dano a ${targetPlayer.name}.`
         if (action.amount > 0) {
           queueEffectEvent({
@@ -721,6 +722,7 @@ export const useGameStore = defineStore('game', () => {
       } else {
         for (const { instance } of targets) {
           instance.damage = (instance.damage ?? 0) + action.amount
+          gainLifeForDamage(resolution.source, resolution.sourceOwnerIndex, action.amount)
         }
         if (targets.length) {
           message.value = `${resolution.source.card.name} causou ${action.amount} de dano a ${targets[0]?.instance.card.name}.`
@@ -770,6 +772,8 @@ export const useGameStore = defineStore('game', () => {
     const secondPower = getEffectiveStats(second).power
     first.damage = (first.damage ?? 0) + secondPower
     second.damage = (second.damage ?? 0) + firstPower
+    gainLifeForDamage(first, resolution.sourceOwnerIndex, secondPower)
+    gainLifeForDamage(second, 1 - resolution.sourceOwnerIndex, firstPower)
     message.value = `${first.card.name} e ${second.card.name} batalharam por ${resolution.source.card.name}.`
     checkStateBasedActions()
   }
@@ -1293,6 +1297,18 @@ export const useGameStore = defineStore('game', () => {
     return getEffectiveKeywords(instance).includes(keyword)
   }
 
+  function gainLifeForDamage(source: CardInstance, ownerIndex: number, amount: number) {
+    if (amount <= 0 || !isCreature(source) || !hasKeyword(source, 'Pacto de Sangue')) {
+      return
+    }
+
+    const owner = players.value[ownerIndex]
+    if (!owner) {
+      throw new Error(`Dono inválido para a criatura ${source.card.name}.`)
+    }
+    owner.life += amount
+  }
+
   function canAttackThisTurn(instance: CardInstance) {
     return (
       isCreature(instance) &&
@@ -1440,6 +1456,7 @@ export const useGameStore = defineStore('game', () => {
 
       if (!assignedBlockers.length) {
         defendingPlayer.life -= attackDamage
+        gainLifeForDamage(attacker, currentPlayerIndex.value, attackDamage)
         if (attackDamage > 0) {
           queueEffectEvent({
             type: 'damage-player',
@@ -1457,11 +1474,14 @@ export const useGameStore = defineStore('game', () => {
           assignedBlockers.length === 1
             ? attackDamage
             : (damageAssignments.value[attackerId]?.[defender.id] ?? 0)
+        const damageToAttacker = getEffectiveStats(defender).power
         damageByCard.set(defender.id, (damageByCard.get(defender.id) ?? 0) + damageToDefender)
         damageByCard.set(
           attacker.id,
-          (damageByCard.get(attacker.id) ?? 0) + getEffectiveStats(defender).power,
+          (damageByCard.get(attacker.id) ?? 0) + damageToAttacker,
         )
+        gainLifeForDamage(attacker, currentPlayerIndex.value, damageToDefender)
+        gainLifeForDamage(defender, 1 - currentPlayerIndex.value, damageToAttacker)
       }
 
       if (hasKeyword(attacker, 'Perfurar')) {
@@ -1472,6 +1492,7 @@ export const useGameStore = defineStore('game', () => {
         const trampleDamage = Math.max(0, attackDamage - combinedBlockerResistance)
         if (trampleDamage > 0) {
           defendingPlayer.life -= trampleDamage
+          gainLifeForDamage(attacker, currentPlayerIndex.value, trampleDamage)
           queueEffectEvent({
             type: 'damage-player',
             source: attacker,

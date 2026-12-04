@@ -183,6 +183,7 @@ describe('efeitos de cartas', () => {
     expect(game.players[1].life).toBe(30)
     expect(game.chooseEffectPlayerTarget(1)).toBe(true)
     expect(game.players[1].life).toBe(28)
+    expect(game.players[0].life).toBe(32)
     expect(game.pendingEffectTarget).toBeNull()
   })
 
@@ -201,6 +202,7 @@ describe('efeitos de cartas', () => {
     expect(game.playCard(source)).toBe(true)
     expect(game.chooseEffectTarget(target.id)).toBe(true)
     expect(target.damage).toBe(2)
+    expect(game.players[0].life).toBe(32)
     expect(game.players[1].field.some(({ id }) => id === target.id)).toBe(true)
   })
 
@@ -333,11 +335,21 @@ describe('efeitos de cartas', () => {
     const spell = makeInstance(200, battleSpell)
     const ownCreature = makeInstance(
       201,
-      makeCard({ name: 'Criatura aliada', attack: 3, defense: 2 }),
+      makeCard({
+        name: 'Criatura aliada',
+        attack: 3,
+        defense: 2,
+        keywords: ['Pacto de Sangue'],
+      }),
     )
     const opposingCreature = makeInstance(
       202,
-      makeCard({ name: 'Criatura oponente', attack: 2, defense: 3 }),
+      makeCard({
+        name: 'Criatura oponente',
+        attack: 2,
+        defense: 3,
+        keywords: ['Pacto de Sangue'],
+      }),
     )
     game.players[0].hand.push(spell)
     game.players[0].field.push(ownCreature)
@@ -360,7 +372,40 @@ describe('efeitos de cartas', () => {
     expect(game.players[0].graveyard.map(({ id }) => id)).toContain(spell.id)
     expect(game.players[0].graveyard.map(({ id }) => id)).toContain(ownCreature.id)
     expect(game.players[1].graveyard.map(({ id }) => id)).toContain(opposingCreature.id)
+    expect(game.players[0].life).toBe(32)
+    expect(game.players[1].life).toBe(33)
     expect(game.pendingEffectTarget).toBeNull()
+  })
+
+  it('recupera vida do controlador de uma criatura com Pacto de Sangue no combate', () => {
+    const game = createGame()
+    const bloodyWolf = cards.find(({ name }) => name === 'LOBO SANGRENTO CAMINHANTE')
+    if (!bloodyWolf) {
+      throw new Error('Carta de teste Lobo Sangrento Caminhante ausente.')
+    }
+
+    const attacker = makeInstance(203, bloodyWolf)
+    attacker.summonedOnTurn = 0
+    const blocker = makeInstance(
+      204,
+      makeCard({
+        name: 'Bloqueador com Pacto',
+        attack: 2,
+        defense: 5,
+        keywords: ['Pacto de Sangue'],
+      }),
+    )
+    game.players[0].field.push(attacker)
+    game.players[1].field.push(blocker)
+
+    game.goToPhase(PHASES.combat)
+    expect(game.toggleAttacker(attacker)).toBe(true)
+    expect(game.declareAttack()).toBe(true)
+    expect(game.assignBlocker(blocker.id, attacker.id)).toBe(true)
+    expect(game.declareDefenders()).toBe(true)
+
+    expect(game.players[0].life).toBe(34)
+    expect(game.players[1].life).toBe(32)
   })
 
   it('mantém a Mágica Rápida em campo até a escolha do alvo ser resolvida', () => {
