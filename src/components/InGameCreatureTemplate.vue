@@ -3,6 +3,7 @@ import { computed, useId } from 'vue'
 import { ZONES, type CardLocation } from '@/consts/zones'
 import type { Card } from '@/types/card'
 import type { CardCounterDisplay, EffectiveKeyword } from '@/types/game'
+import keywordData from '@/data/keywords.json'
 
 const props = defineProps<{
   card: Card
@@ -17,6 +18,11 @@ const props = defineProps<{
 }>()
 
 const images = import.meta.glob<string>('/src/assets/cards-images/*', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+const keywordIcons = import.meta.glob<string>('/src/assets/icons/counters/*', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -41,7 +47,23 @@ const showCost = computed(
 )
 const powerColor = computed(() => statColor(props.power, props.basePower))
 const resistanceColor = computed(() => statColor(props.resistance, props.baseResistance))
-const keywordsText = computed(() => props.keywords)
+const keywordMarkers = computed(() =>
+  props.keywords.map(({ keyword, granted }, index) => {
+    const definition = keywordData.find(
+      ({ name }) => name.toLocaleLowerCase('pt-BR') === keyword.toLocaleLowerCase('pt-BR'),
+    )
+    if (!definition) {
+      throw new Error(`Definição não encontrada para a keyword "${keyword}".`)
+    }
+
+    const iconHref = keywordIcons[`/src/assets/icons/counters/${definition.icon}`]
+    if (!iconHref) {
+      throw new Error(`Ícone não encontrado para a keyword "${keyword}": ${definition.icon}`)
+    }
+
+    return { keyword: definition.name, granted, iconHref, index }
+  }),
+)
 const idPrefix = `in-game-creature-${useId()}`
 const ids = {
   background: `${idPrefix}-background`,
@@ -152,14 +174,13 @@ function statColor(value: number, base: number) {
       <text x="375" y="123" text-anchor="middle" class="card-title">{{ props.card.name }}</text>
     </g>
 
-    <g v-if="keywordsText.length" :filter="`url(#${ids.shadow})`">
-      <rect x="185" y="770" width="380" height="48" rx="8" fill="#08090b" opacity="0.82" />
-      <text x="375" y="801" text-anchor="middle" class="card-keyword">
-        <tspan v-for="(entry, index) in keywordsText" :key="`${entry.keyword}-${index}`">
-          <tspan v-if="index > 0" class="card-keyword-separator"> · </tspan>
-          <tspan :fill="entry.granted ? '#60a5fa' : '#f0e6d2'">{{ entry.keyword }}</tspan>
-        </tspan>
-      </text>
+    <g v-for="marker in keywordMarkers" :key="`${marker.keyword}-${marker.index}`"
+      :transform="`translate(36 ${(showCost ? 208 : 157) + marker.index * 100})`" :aria-label="marker.keyword"
+      :filter="`url(#${ids.shadow})`">
+      <title>{{ marker.keyword }}</title>
+      <rect width="100" height="100" rx="8" :fill="marker.granted ? '#2563eb' : '#6b7280'" stroke="#111827"
+        stroke-width="4" />
+      <image :href="marker.iconHref" x="7" y="7" width="74" height="74" preserveAspectRatio="xMidYMid meet" />
     </g>
 
     <g v-if="showCost" :filter="`url(#${ids.shadow})`">
