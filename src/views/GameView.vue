@@ -53,6 +53,13 @@ const {
   confirmEffectTargets,
 } = gameStore
 const phases = gameStore.phases
+const phaseAbbreviations: Record<PhaseId, string> = {
+  [PHASES.draw]: 'C',
+  [PHASES.mainOne]: 'P1',
+  [PHASES.combat]: 'CB',
+  [PHASES.mainTwo]: 'P2',
+  [PHASES.end]: 'F',
+}
 
 const selectedCardId = ref<number | null>(null)
 const zoomedCard = ref<CardInstance | null>(null)
@@ -276,28 +283,14 @@ startGame()
         </div>
       </header>
 
-      <nav aria-label="Fases do turno" class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <button v-for="(phase, index) in phases" :key="phase.id" type="button" :disabled="!canNavigateToPhase(phase.id)"
-          :aria-current="currentPhase === phase.id ? 'step' : undefined"
-          class="rounded-lg border px-3 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed"
-          :class="currentPhase === phase.id
-            ? 'border-amber-300 bg-amber-400 text-slate-950'
-            : index < phaseIndex
-              ? 'border-emerald-700 bg-emerald-950 text-emerald-200'
-              : canNavigateToPhase(phase.id)
-                ? 'border-slate-500 bg-slate-800 text-white hover:bg-slate-700'
-                : 'border-slate-800 bg-slate-900 text-slate-500'
-            " @click="selectPhase(phase.id)">
-          {{ phase.label }}
-        </button>
-      </nav>
-
-      <p v-if="message" class="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-amber-100">
+      <!-- <p v-if="message" class="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-amber-100">
         {{ message }}
-      </p>
+      </p> -->
 
-      <section v-if="opponent" aria-label="Área do adversário"
-        class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">
+      <div v-if="opponent" class="flex items-start gap-3 sm:gap-4">
+        <div aria-hidden="true" class="w-12 shrink-0"></div>
+        <section aria-label="Área do adversário"
+          class="min-w-0 flex-1 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-bold">{{ opponent.name }}</h2>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
@@ -341,10 +334,29 @@ startGame()
             Nenhuma carta em campo.
           </p>
         </div>
-      </section>
+        </section>
+      </div>
 
-      <section v-if="currentPlayer" aria-label="Área do jogador ativo"
-        class="rounded-2xl border border-amber-900/60 bg-slate-900/80 p-4 sm:p-6">
+      <div v-if="currentPlayer" class="flex items-start gap-3 sm:gap-4">
+        <nav aria-label="Fases do turno" class="flex shrink-0 flex-col gap-2">
+          <button v-for="(phase, index) in phases" :key="phase.id" type="button"
+            :disabled="!canNavigateToPhase(phase.id)" :aria-label="phase.label" :title="phase.label"
+            :aria-current="currentPhase === phase.id ? 'step' : undefined"
+            class="size-12 rounded-lg border text-sm font-bold transition-colors disabled:cursor-not-allowed"
+            :class="currentPhase === phase.id
+              ? 'border-amber-300 bg-amber-400 text-slate-950'
+              : index < phaseIndex
+                ? 'border-emerald-700 bg-emerald-950 text-emerald-200'
+                : canNavigateToPhase(phase.id)
+                  ? 'border-slate-500 bg-slate-800 text-white hover:bg-slate-700'
+                  : 'border-slate-800 bg-slate-900 text-slate-500'
+              " @click="selectPhase(phase.id)">
+            {{ phaseAbbreviations[phase.id] }}
+          </button>
+        </nav>
+
+        <section aria-label="Área do jogador ativo"
+          class="min-w-0 flex-1 rounded-2xl border border-amber-900/60 bg-slate-900/80 p-4 sm:p-6">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-lg font-bold">
@@ -454,8 +466,9 @@ startGame()
 
         <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-700 pt-4">
           <p class="text-sm text-slate-400">
-            <template v-if="!canPlayCards">Cartas só podem ser jogadas nas fases principais.</template>
-            <template v-else>Selecione uma carta com custo igual ou menor que sua mana disponível.</template>
+            {{ message ?? '' }}
+            <!-- <template v-if="!canPlayCards">Cartas só podem ser jogadas nas fases principais.</template>
+            <template v-else>Selecione uma carta com custo igual ou menor que sua mana disponível.</template> -->
           </p>
           <template v-if="currentPhase === PHASES.combat && combatStep === 'attack'">
             <button v-if="attackers.length" type="button"
@@ -490,7 +503,8 @@ startGame()
             Encerrar turno
           </button>
         </div>
-      </section>
+        </section>
+      </div>
     </div>
 
     <div v-if="defendingCardId !== null"
@@ -581,7 +595,9 @@ startGame()
         class="flex max-h-[90vh] max-w-[95vw] flex-col items-center gap-4 overflow-y-auto sm:flex-row"
       >
         <div
-          class="h-[min(55vh,calc((100vw-3rem)*1.4))] w-[min(calc(100vw-3rem),calc(55vh/1.4))] sm:h-[min(85vh,calc((100vw-24rem)*1.4))] sm:w-[min(calc(100vw-24rem),calc(85vh/1.4))]"
+          :class="zoomedKeywords.length
+            ? 'h-[min(55vh,calc((100vw-3rem)*1.4))] w-[min(calc(100vw-3rem),calc(55vh/1.4))] sm:h-[min(85vh,calc((100vw-24rem)*1.4))] sm:w-[min(calc(100vw-24rem),calc(85vh/1.4))]'
+            : 'h-[min(85vh,calc((100vw-3rem)*1.4))] w-[min(calc(100vw-3rem),calc(85vh/1.4))]'"
         >
           <CreatureTokenTemplate
             v-if="zoomedCard.card.type.startsWith('Criatura Token')"
@@ -598,7 +614,7 @@ startGame()
             :keywords="zoomedCardKeywords"
           />
         </div>
-        <aside class="max-h-[30vh] w-full space-y-3 overflow-y-auto sm:max-h-[85vh] sm:w-72">
+        <aside v-if="zoomedKeywords.length" class="max-h-[30vh] w-full space-y-3 overflow-y-auto sm:max-h-[85vh] sm:w-72">
           <section
             v-for="keyword in zoomedKeywords"
             :key="keyword.name"
@@ -612,9 +628,6 @@ startGame()
             </h2>
             <p class="mt-2 text-sm leading-relaxed text-[#1c1610]">{{ keyword.description }}</p>
           </section>
-          <p v-if="!zoomedKeywords.length" class="rounded-xl bg-slate-900/95 p-4 text-sm text-slate-300">
-            Esta criatura não possui keywords.
-          </p>
         </aside>
       </div>
       <div v-else class="h-[min(85vh,calc((100vw-3rem)*1.4))] w-[min(calc(100vw-3rem),calc(85vh/1.4))]">
