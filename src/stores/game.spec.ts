@@ -239,6 +239,37 @@ describe('efeitos de cartas', () => {
     },
   )
 
+  it('destrói todas as permanentes de ambos os jogadores com Extinção', () => {
+    const game = createGame()
+    const extinction = cards.find(({ name }) => name === 'EXTINÇÃO')
+    const continuousMagic = cards.find(({ name }) => name === 'BRILHO DA LUA DE SANGUE')
+    const wolfToken = tokens.find(({ name }) => name === 'LOBO')
+    if (!extinction || !continuousMagic || !wolfToken) {
+      throw new Error('Cartas de teste para Extinção ausentes.')
+    }
+
+    const spell = makeInstance(183, extinction)
+    const ownCreature = makeInstance(184, makeCard({ name: 'Criatura aliada' }))
+    const ownContinuousMagic = makeInstance(185, continuousMagic)
+    const opposingCreature = makeInstance(186, makeCard({ name: 'Criatura oponente' }))
+    const opposingToken = makeInstance(187, wolfToken)
+    game.players[0].hand.push(spell)
+    game.players[0].field.push(ownCreature, ownContinuousMagic)
+    game.players[1].field.push(opposingCreature, opposingToken)
+
+    expect(game.playCard(spell)).toBe(true)
+
+    expect(game.players[0].field).toHaveLength(0)
+    expect(game.players[1].field).toHaveLength(0)
+    expect(game.players[0].graveyard.map(({ id }) => id)).toEqual(
+      expect.arrayContaining([spell.id, ownCreature.id, ownContinuousMagic.id]),
+    )
+    expect(game.players[1].graveyard.map(({ id }) => id)).toEqual(
+      expect.arrayContaining([opposingCreature.id, opposingToken.id]),
+    )
+    expect(game.players[0].graveyard.filter(({ id }) => id === spell.id)).toHaveLength(1)
+  })
+
   it('descarta uma carta escolhida e compra duas com Pilhagem Tentadora', () => {
     const game = createGame()
     const temptingLoot = cards.find(({ name }) => name === 'PILHAGEM TENTADORA')

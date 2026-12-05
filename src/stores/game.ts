@@ -361,8 +361,10 @@ export const useGameStore = defineStore('game', () => {
     }
 
     const zone = fieldOnly ? ZONES.field : (target.filter.zone ?? ZONES.field)
-    const candidates = getOwnedCards(zone).filter((candidate) =>
-      matchesTargetFilter(candidate, resolution.sourceOwnerIndex, target.filter),
+    const candidates = getOwnedCards(zone).filter(
+      (candidate) =>
+        (!fieldOnly || isPermanent(candidate.instance)) &&
+        matchesTargetFilter(candidate, resolution.sourceOwnerIndex, target.filter),
     )
 
     if (target.selection === EFFECT_TARGET_SELECTIONS.source) {
@@ -1291,6 +1293,10 @@ export const useGameStore = defineStore('game', () => {
 
   function isOneShotMagic(instance: CardInstance) {
     return instance.card.type === 'Mágica' || instance.card.type === 'Mágica Rápida'
+  }
+
+  function isPermanent(instance: CardInstance) {
+    return !isOneShotMagic(instance)
   }
 
   function hasKeyword(instance: CardInstance, keyword: string) {

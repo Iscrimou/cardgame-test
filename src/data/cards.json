@@ -430,5 +430,31 @@
                 ]
             }
         ]
+    },
+    {
+        "name": "EXTINÇÃO",
+        "type": "Mágica",
+        "cost": 5,
+        "keywords": [],
+        "effect": "Destrua todas as permanentes.",
+        "inscription": "",
+        "image": "extincao.jpg",
+        "rarity": 2,
+        "effects": [
+            {
+                "trigger": {
+                    "type": "enters-field"
+                },
+                "actions": [
+                    {
+                        "type": "destroy",
+                        "target": {
+                            "selection": "all",
+                            "filter": {}
+                        }
+                    }
+                ]
+            }
+        ]
     }
 ]

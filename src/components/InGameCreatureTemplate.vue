@@ -90,7 +90,7 @@ function statColor(value: number, base: number) {
 </script>
 
 <template>
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 1050" width="100%" height="100%" role="img"
+  <svg class="card" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 1050" width="100%" height="100%" role="img"
     :aria-label="props.card.name">
     <defs>
       <radialGradient :id="ids.background" cx="50%" cy="50%" r="75%">
@@ -156,15 +156,16 @@ function statColor(value: number, base: number) {
       </clipPath>
     </defs>
 
-    <rect x="25" y="25" width="700" height="1000" rx="36" :fill="`url(#${ids.background})`" stroke="#050507"
-      stroke-width="10" />
+    <rect class="card-frame" x="25" y="25" width="700" height="1000" rx="36"
+      :fill="`url(#${ids.background})`" stroke="#050507" stroke-width="10" />
     <g :clip-path="`url(#${ids.artClip})`">
       <image :href="imageHref" x="82" y="160" width="586" height="720" preserveAspectRatio="xMidYMid slice" />
       <rect x="82" y="160" width="586" height="720" :fill="`url(#${ids.vignette})`" />
     </g>
     <rect x="48" y="48" width="654" height="954" rx="26" fill="none" :stroke="`url(#${ids.metal})`" stroke-width="12"
       :filter="`url(#${ids.shadow})`" />
-    <rect x="64" y="64" width="622" height="922" rx="18" fill="none" :stroke="`url(#${ids.border})`" stroke-width="4" />
+    <rect x="64" y="64" width="622" height="922" rx="18" fill="none" :stroke="`url(#${ids.border})`"
+      stroke-width="4" />
 
     <g :filter="`url(#${ids.shadow})`">
       <path d="M 115,80 L 635,80 L 655,115 L 635,150 L 115,150 L 95,115 Z" :fill="`url(#${ids.scroll})`"
@@ -225,6 +226,14 @@ function statColor(value: number, base: number) {
 </template>
 
 <style scoped>
+.card-frame {
+  transition: stroke 150ms ease;
+}
+
+.card:hover .card-frame {
+  stroke: #fcd34d;
+}
+
 .card-title {
   font-family: 'Cinzel', 'Georgia', 'Times New Roman', serif;
   font-weight: bold;
